@@ -1,0 +1,561 @@
+/* ==========================================================================
+   The Campanile, live
+   Sather Tower against the real Berkeley sky. The sun and moon sit where
+   they are right now (seen looking west toward the Golden Gate), the sky,
+   fog and floodlights follow the time of day, the clock keeps Pacific time,
+   and the bells toll the hour from 8 AM to 10 PM like the real carillon.
+   Drag the scene or the timeline to travel through the day; click the tower
+   to ring the bells.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  var scene = document.querySelector('[data-campanile]');
+  if (!scene) return;
+
+  var TZ = 'America/Los_Angeles';
+  var LAT = 37.8721, LON = -122.2578;          // Sather Tower
+  var RAD = Math.PI / 180;
+  var DAY = 86400000;
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function $(s) { return scene.querySelector(s); }
+  var sunEl = $('[data-cp-sun]'), moonEl = $('[data-cp-moon]'), moonLit = $('[data-cp-moon-lit]');
+  var glint = $('[data-cp-glint]'), tower = $('[data-cp-tower]'), rings = $('[data-cp-rings]');
+  var falcon = $('[data-cp-falcon]'), falconWings = falcon && falcon.querySelector('path');
+  var handH = $('[data-cp-hand="h"]'), handM = $('[data-cp-hand="m"]');
+  var range = $('[data-cp-range]'), nowBtn = $('[data-cp-now]'), ringBtn = $('[data-cp-ring]');
+  var timeEl = $('[data-cp-time]'), phaseEl = $('[data-cp-phase]'), modeEl = $('[data-cp-mode]');
+  var riseEl = $('[data-cp-rise]'), setEl = $('[data-cp-set]'), moonText = $('[data-cp-moonlit]');
+  var timeline = range && range.parentNode;
+
+  /* ---------- Berkeley time ---------- */
+  var partsFmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: 'numeric', minute: 'numeric', second: 'numeric'
+  });
+  var clockFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
+
+  function zoned(ms) {
+    var o = {};
+    partsFmt.formatToParts(new Date(ms)).forEach(function (p) { o[p.type] = +p.value; });
+    return { y: o.year, mo: o.month, d: o.day, h: o.hour % 24, mi: o.minute, s: o.second };
+  }
+  /* UTC instant of midnight in Berkeley on the day that contains `ms`. */
+  function midnightOf(ms) {
+    var z = zoned(ms);
+    var offset = Date.UTC(z.y, z.mo - 1, z.d, z.h, z.mi, z.s) - Math.floor(ms / 1000) * 1000;
+    return Date.UTC(z.y, z.mo - 1, z.d) - offset;
+  }
+  function liveMinutes() {
+    var z = zoned(Date.now());
+    return z.h * 60 + z.mi + z.s / 60;
+  }
+  function fmtMinutes(m) {
+    m = Math.floor(((m % 1440) + 1440) % 1440);
+    var h = Math.floor(m / 60), mm = m % 60;
+    return ((h % 12) || 12) + ':' + (mm < 10 ? '0' : '') + mm + ' ' + (h < 12 ? 'AM' : 'PM');
+  }
+
+  /* ---------- where the sun and moon are (low-precision almanac formulas, about 1°) ---------- */
+  function horizontal(ra, dec, d) {
+    var H = ((280.46061837 + 360.98564736629 * d + LON) % 360) * RAD - ra;
+    var lat = LAT * RAD;
+    var alt = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H));
+    var az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(lat) - Math.tan(dec) * Math.cos(lat)) + Math.PI;
+    return { alt: alt / RAD, az: ((az / RAD) % 360 + 360) % 360 };
+  }
+  function sunAt(ms) {
+    var d = ms / DAY - 10957.5;                           // days since J2000.0
+    var g = (357.529 + 0.98560028 * d) * RAD;
+    var L = (280.459 + 0.98564736 * d + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * RAD;
+    var e = (23.439 - 0.00000036 * d) * RAD;
+    return horizontal(Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), Math.asin(Math.sin(e) * Math.sin(L)), d);
+  }
+  function moonAt(ms) {
+    var d = ms / DAY - 10957.5;
+    var M = (134.963 + 13.064993 * d) * RAD;
+    var F = (93.272 + 13.229350 * d) * RAD;
+    var lon = (218.316 + 13.176396 * d) * RAD + 6.289 * RAD * Math.sin(M);
+    var lat = 5.128 * RAD * Math.sin(F);
+    var e = 23.4397 * RAD;
+    var ra = Math.atan2(Math.sin(lon) * Math.cos(e) - Math.tan(lat) * Math.sin(e), Math.cos(lon));
+    var dec = Math.asin(Math.sin(lat) * Math.cos(e) + Math.cos(lat) * Math.sin(e) * Math.sin(lon));
+    return horizontal(ra, dec, d);
+  }
+  function moonPhase(ms) {                                // 0 new, 0.5 full
+    var p = ((ms - 947182440000) / DAY / 29.530588853) % 1;
+    return p < 0 ? p + 1 : p;
+  }
+  function moonName(p) {
+    if (p < 0.03 || p > 0.97) return 'New moon';
+    if (p < 0.22) return 'Waxing crescent';
+    if (p < 0.28) return 'First quarter';
+    if (p < 0.47) return 'Waxing gibbous';
+    if (p < 0.53) return 'Full moon';
+    if (p < 0.72) return 'Waning gibbous';
+    if (p < 0.78) return 'Last quarter';
+    return 'Waning crescent';
+  }
+  function sunTimes(start) {
+    var out = { rise: null, set: null }, step = 600000;
+    var f = function (t) { return sunAt(t).alt + 0.833; };
+    var prev = f(start);
+    for (var t = start + step; t <= start + DAY; t += step) {
+      var cur = f(t);
+      if ((prev < 0) !== (cur < 0)) {
+        var a = t - step, b = t;
+        for (var i = 0; i < 12; i++) {
+          var m = (a + b) / 2;
+          if ((f(a) < 0) === (f(m) < 0)) a = m; else b = m;
+        }
+        out[prev < 0 ? 'rise' : 'set'] = (a + b) / 2;
+      }
+      prev = cur;
+    }
+    return out;
+  }
+
+  /* ---------- the light: palettes keyed by the sun's altitude ---------- */
+  var KEYS = [
+    { e: -90, sky1: '#02050d', sky2: '#060d22', sky3: '#0f1a38', far: '#0a1024', far2: '#0c1329', mid: '#0a1124', water1: '#111c3a', water2: '#050a18', shore: '#04070f', tree: '#020409', tree2: '#060a12', bridge: '#3a1d1d', tw1: '#e9edf6', tw2: '#9aa3b8', tw3: '#394155', hole: '#140f12', fogc: '#465682', stars: 1, lights: 1, glow: 1, shine: 0 },
+    { e: -18, sky1: '#02050d', sky2: '#060d22', sky3: '#0f1a38', far: '#0a1024', far2: '#0c1329', mid: '#0a1124', water1: '#111c3a', water2: '#050a18', shore: '#04070f', tree: '#020409', tree2: '#060a12', bridge: '#3a1d1d', tw1: '#e9edf6', tw2: '#9aa3b8', tw3: '#394155', hole: '#140f12', fogc: '#465682', stars: 1, lights: 1, glow: 1, shine: 0 },
+    { e: -9, sky1: '#050b1f', sky2: '#16224a', sky3: '#3d3e6e', far: '#121a38', far2: '#141c3b', mid: '#111834', water1: '#2b2f5a', water2: '#070d20', shore: '#060a14', tree: '#03050b', tree2: '#080d18', bridge: '#4a2422', tw1: '#e4e7f2', tw2: '#959db4', tw3: '#3a4258', hole: '#181218', fogc: '#606896', stars: 0.75, lights: 1, glow: 0.9, shine: 0 },
+    { e: -3.5, sky1: '#14234d', sky2: '#5a4a7c', sky3: '#e7866a', far: '#2c2a50', far2: '#2a2849', mid: '#22223f', water1: '#a06a78', water2: '#121a36', shore: '#0a0e1b', tree: '#05070d', tree2: '#0c1120', bridge: '#7a2e26', tw1: '#efd9cf', tw2: '#a98f95', tw3: '#4c4256', hole: '#221820', fogc: '#e4aaa0', stars: 0.2, lights: 0.8, glow: 0.55, shine: 0.35 },
+    { e: 1, sky1: '#27427a', sky2: '#c47a7f', sky3: '#ffb36b', far: '#5c4c74', far2: '#4a3f66', mid: '#3a3357', water1: '#e39a74', water2: '#243058', shore: '#11152a', tree: '#06080f', tree2: '#111727', bridge: '#b2402c', tw1: '#ffd6b0', tw2: '#c3907e', tw3: '#6a4a48', hole: '#2a1c1f', fogc: '#ffceb2', stars: 0, lights: 0.35, glow: 0.15, shine: 0.85 },
+    { e: 7, sky1: '#2f5c9c', sky2: '#86a6cf', sky3: '#f5cf9a', far: '#7b7898', far2: '#5f6386', mid: '#4b5374', water1: '#d9b48d', water2: '#2d4a78', shore: '#172031', tree: '#0a1110', tree2: '#15201d', bridge: '#c4462f', tw1: '#fbe6c9', tw2: '#cdb093', tw3: '#7a6553', hole: '#30262a', fogc: '#ffecd6', stars: 0, lights: 0, glow: 0, shine: 0.65 },
+    { e: 20, sky1: '#1f5596', sky2: '#4f86c4', sky3: '#a8cbe8', far: '#7f97b6', far2: '#6a82a3', mid: '#4f6888', water1: '#8db6d9', water2: '#2c5d92', shore: '#1b2a30', tree: '#0c1714', tree2: '#182821', bridge: '#c8472f', tw1: '#f1ece2', tw2: '#c4bcae', tw3: '#6f6a62', hole: '#2c2a2e', fogc: '#ffffff', stars: 0, lights: 0, glow: 0, shine: 0.25 },
+    { e: 90, sky1: '#1f5596', sky2: '#4f86c4', sky3: '#a8cbe8', far: '#7f97b6', far2: '#6a82a3', mid: '#4f6888', water1: '#8db6d9', water2: '#2c5d92', shore: '#1b2a30', tree: '#0c1714', tree2: '#182821', bridge: '#c8472f', tw1: '#f1ece2', tw2: '#c4bcae', tw3: '#6f6a62', hole: '#2c2a2e', fogc: '#ffffff', stars: 0, lights: 0, glow: 0, shine: 0.25 }
+  ];
+  var COLORS = ['sky1', 'sky2', 'sky3', 'far', 'far2', 'mid', 'water1', 'water2', 'shore', 'tree', 'tree2', 'bridge', 'tw1', 'tw2', 'tw3', 'hole'];
+  var NUMBERS = ['stars', 'lights', 'glow', 'shine'];
+  var rgbCache = {};
+  function rgb(hex) {
+    if (!rgbCache[hex]) rgbCache[hex] = [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16); });
+    return rgbCache[hex];
+  }
+  function mix(a, b, t) {
+    var x = rgb(a), y = rgb(b);
+    return [0, 1, 2].map(function (i) { return Math.round(x[i] + (y[i] - x[i]) * t); });
+  }
+  function palette(alt) {
+    var i = 0;
+    while (i < KEYS.length - 2 && alt >= KEYS[i + 1].e) i++;
+    var a = KEYS[i], b = KEYS[i + 1];
+    var t = Math.min(1, Math.max(0, (alt - a.e) / (b.e - a.e)));
+    t = t * t * (3 - 2 * t);
+    var out = {};
+    COLORS.forEach(function (k) { out[k] = 'rgb(' + mix(a[k], b[k], t).join(' ') + ')'; });
+    out.fogc = mix(a.fogc, b.fogc, t).join(', ');
+    NUMBERS.forEach(function (k) { out[k] = +(a[k] + (b[k] - a[k]) * t).toFixed(3); });
+    return out;
+  }
+  /* Morning fog, a clear afternoon, and the evening marine layer rolling in through the Gate. */
+  var FOG = [[0, 0.28], [300, 0.4], [420, 0.6], [600, 0.34], [780, 0.14], [960, 0.16], [1080, 0.32], [1230, 0.46], [1440, 0.28]];
+  function fogAt(m) {
+    for (var i = 0; i < FOG.length - 1; i++) {
+      if (m <= FOG[i + 1][0]) {
+        var t = (m - FOG[i][0]) / (FOG[i + 1][0] - FOG[i][0]);
+        t = t * t * (3 - 2 * t);
+        return FOG[i][1] + (FOG[i + 1][1] - FOG[i][1]) * t;
+      }
+    }
+    return FOG[0][1];
+  }
+  function phaseName(alt, m, noonMin) {
+    var am = m < noonMin;
+    if (alt < -12) return 'Night';
+    if (alt < -0.833) return am ? 'Dawn' : 'Dusk';
+    if (alt < 4) return am ? 'Sunrise' : 'Sunset';
+    if (alt < 12) return am ? 'Early morning' : 'Golden hour';
+    if (Math.abs(m - noonMin) < 75) return 'Midday';
+    return am ? 'Morning' : 'Afternoon';
+  }
+
+  /* ---------- state ---------- */
+  var mode = 'live';
+  var minutes = liveMinutes();
+  var dayStart = midnightOf(Date.now());
+  var day = null;                     // sunrise, sunset, solar noon, moon phase for dayStart
+  var geo = { W: 1, H: 1, s: 1, ox: 0, oy: 0, tx: 0, ty: 0, tw: 1, th: 1 };
+  var inView = false, ticker = 0, raf = 0, sweep = null, lastVars = {};
+  var falconAlpha = 0, lastHourRung = -1;
+
+  function refreshDay() {
+    var times = sunTimes(dayStart);
+    var noon = times.rise && times.set ? (times.rise + times.set) / 2 : dayStart + DAY / 2;
+    var ph = moonPhase(dayStart + DAY / 2);
+    day = { start: dayStart, rise: times.rise, set: times.set, noonMin: (noon - dayStart) / 60000, phase: ph };
+    if (riseEl) riseEl.textContent = times.rise ? clockFmt.format(new Date(times.rise)) : '–';
+    if (setEl) setEl.textContent = times.set ? clockFmt.format(new Date(times.set)) : '–';
+    if (moonText) moonText.textContent = moonName(ph) + ' · ' + Math.round((1 - Math.cos(2 * Math.PI * ph)) * 50) + '%';
+    if (timeline && times.rise && times.set) {
+      timeline.style.setProperty('--rise', ((times.rise - dayStart) / DAY * 100).toFixed(2) + '%');
+      timeline.style.setProperty('--set', ((times.set - dayStart) / DAY * 100).toFixed(2) + '%');
+    }
+    drawMoonPhase(ph);
+  }
+
+  function drawMoonPhase(p) {
+    if (!moonLit) return;
+    var r = 10, k = Math.cos(2 * Math.PI * p), rx = Math.abs(k) * r;
+    var waxing = p < 0.5;
+    var limb = waxing ? 1 : 0;                              // lit limb on the right while waxing
+    var term = (waxing ? (p < 0.25 ? 0 : 1) : (p < 0.75 ? 0 : 1));
+    moonLit.setAttribute('d', 'M0 -' + r + 'A' + r + ' ' + r + ' 0 0 ' + limb + ' 0 ' + r +
+      'A' + rx.toFixed(2) + ' ' + r + ' 0 0 ' + term + ' 0 -' + r + 'Z');
+  }
+
+  /* ---------- layout: map the landscape's 1200×520 drawing onto the card ---------- */
+  function layout() {
+    var W = scene.clientWidth, H = scene.clientHeight;
+    if (!W || !H) return;
+    var s = Math.max(W / 1200, H / 520);
+    geo = {
+      W: W, H: H, s: s,
+      ox: (1200 * s - W) / 2, oy: 520 * s - H,
+      tx: tower ? tower.offsetLeft : W * 0.7, ty: tower ? tower.offsetTop : 0,
+      tw: tower ? tower.offsetWidth : 80, th: tower ? tower.offsetHeight : H
+    };
+    geo.horizon = 330 * s - geo.oy;
+    geo.shore = 438 * s - geo.oy;
+    geo.gate = 532 * s - geo.ox;
+    geo.deg = 8.5 * s;                        // pixels per degree of sky
+    scene.style.setProperty('--cp-horizon', geo.horizon.toFixed(1) + 'px');
+    render();
+  }
+
+  /* ---------- drawing a moment ---------- */
+  function setVar(name, value) {
+    if (lastVars[name] === value) return;
+    lastVars[name] = value;
+    scene.style.setProperty(name, value);
+  }
+  function skyPoint(body) {                   // looking west: azimuth 270° sits on the Golden Gate
+    var daz = body.az - 270;
+    if (daz > 180) daz -= 360;
+    if (daz < -180) daz += 360;
+    return { x: geo.gate + daz * geo.deg, y: geo.horizon - body.alt * geo.deg };
+  }
+  function place(el, x, y, alpha) {
+    el.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)';
+    el.style.opacity = alpha.toFixed(3);
+  }
+
+  function handAngles(m) { return { h: ((m / 60) % 12) * 30, m: (m % 60) * 6 }; }
+  function setHands(hourDeg, minDeg) {
+    if (handH) handH.setAttribute('transform', 'rotate(' + hourDeg.toFixed(2) + ' 54 286)');
+    if (handM) handM.setAttribute('transform', 'rotate(' + minDeg.toFixed(2) + ' 54 286)');
+  }
+  function handsAt(m) { var a = handAngles(m); setHands(a.h, a.m); }
+
+  function render() {
+    if (!day || day.start !== dayStart) refreshDay();
+    var t = dayStart + minutes * 60000;
+    var sun = sunAt(t), moon = moonAt(t);
+    var pal = palette(sun.alt);
+
+    COLORS.forEach(function (k) { setVar('--cp-' + k, pal[k]); });
+    setVar('--cp-fogc', pal.fogc);
+    setVar('--cp-stars', String(pal.stars));
+    setVar('--cp-lights', String(pal.lights));
+    setVar('--cp-glow', String(pal.glow));
+    setVar('--cp-shine', String(pal.shine));
+    setVar('--cp-fog', fogAt(minutes).toFixed(3));
+
+    var sp = skyPoint(sun);
+    place(sunEl, sp.x, sp.y, sun.alt > -1.5 ? 1 : 0);
+    if (glint) {
+      var g = sun.alt > -0.5 && sun.alt < 14 && sp.x > -40 && sp.x < geo.W + 40 ? (1 - Math.max(0, sun.alt) / 14) * pal.shine : 0;
+      glint.style.transform = 'translate3d(' + sp.x.toFixed(1) + 'px,' + geo.horizon.toFixed(1) + 'px,0)';
+      glint.style.height = Math.max(0, geo.shore - geo.horizon).toFixed(1) + 'px';
+      glint.style.opacity = g.toFixed(3);
+    }
+    var mp = skyPoint(moon);
+    var lit = (1 - Math.cos(2 * Math.PI * day.phase)) / 2;
+    place(moonEl, mp.x, mp.y, moon.alt > -1 && lit > 0.03 ? Math.min(1, (moon.alt + 1) / 4) * (0.45 + 0.55 * pal.stars) : 0);
+
+    falconAlpha = Math.max(0, Math.min(1, (sun.alt + 3) / 6));
+    if (!sweep) handsAt(minutes);
+
+    var label = fmtMinutes(minutes);
+    if (timeEl && timeEl.textContent !== label) timeEl.textContent = label;
+    var concert = mode === 'live' && isConcert(minutes);
+    var phase = concert ? 'Carillon concert' : phaseName(sun.alt, minutes, day.noonMin);
+    if (phaseEl && phaseEl.textContent !== phase) phaseEl.textContent = phase;
+    scene.classList.toggle('is-concert', concert);
+    scene.classList.toggle('is-night', pal.stars > 0.5);
+    if (range) {
+      if (+range.value !== Math.round(minutes) % 1440) range.value = String(Math.round(minutes) % 1440);
+      range.setAttribute('aria-valuetext', label + ', ' + phase.toLowerCase());
+    }
+    if (timeline) timeline.style.setProperty('--live', (liveMinutes() / 1440).toFixed(4));
+  }
+
+  /* The real carillon plays at 7:50 AM, noon and 6 PM. */
+  function isConcert(m) {
+    return (m >= 470 && m < 485) || (m >= 720 && m < 735) || (m >= 1080 && m < 1095);
+  }
+
+  function setMinutes(m) {
+    minutes = ((m % 1440) + 1440) % 1440;
+    requestRender();
+  }
+  var pending = 0;
+  function requestRender() {
+    if (pending) return;
+    pending = requestAnimationFrame(function () { pending = 0; render(); });
+  }
+
+  function setMode(next) {
+    if (mode === next) return;
+    mode = next;
+    scene.classList.toggle('is-live', next === 'live');
+    if (nowBtn) nowBtn.hidden = next === 'live';
+    if (modeEl) modeEl.textContent = next === 'live' ? 'Live from Berkeley' : 'Time travel';
+  }
+
+  function backToNow() {
+    var from = minutes, to = liveMinutes();
+    var diff = ((to - from + 2160) % 1440) - 720;        // shortest way round the clock
+    if (reduce.matches || Math.abs(diff) < 1) { setMode('live'); minutes = to; render(); return; }
+    var t0 = performance.now(), dur = 900;
+    (function step(now) {
+      var k = Math.min(1, (now - t0) / dur);
+      k = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      setMinutes(from + diff * k);
+      if (k < 1) requestAnimationFrame(step);
+      else { setMode('live'); minutes = liveMinutes(); render(); }
+    })(t0);
+  }
+
+  /* ---------- live clock ---------- */
+  function tick() {
+    if (mode === 'live') {
+      var now = Date.now();
+      var start = midnightOf(now);
+      if (start !== dayStart) dayStart = start;
+      minutes = liveMinutes();
+      render();
+      var z = zoned(now);
+      if (z.mi === 0 && z.s < 30 && z.h !== lastHourRung) {
+        lastHourRung = z.h;
+        if (z.h >= 8 && z.h <= 22) ring(false, (z.h % 12) || 12);   // the tower tolls 8 AM to 10 PM
+      }
+    }
+  }
+  function syncLoops() {
+    var run = inView && !document.hidden;
+    if (run && !ticker) { tick(); ticker = setInterval(tick, 1000); }
+    if (!run && ticker) { clearInterval(ticker); ticker = 0; }
+    if (run && !reduce.matches && falcon && !raf) raf = requestAnimationFrame(fly);
+    if ((!run || reduce.matches) && raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (falcon && reduce.matches) falcon.style.opacity = '0';
+  }
+
+  /* ---------- a peregrine circling the tower (they have nested up there since 2017) ---------- */
+  function fly(now) {
+    raf = requestAnimationFrame(fly);
+    if (falconAlpha <= 0) { if (falcon.style.opacity !== '0') falcon.style.opacity = '0'; return; }
+    var T = now / 1000;
+    var cx = geo.tx + geo.tw * (56 / 120), cy = geo.ty + geo.th * (150 / 640);
+    var ax = Math.max(48, Math.min(150, geo.W * 0.11)), ay = ax * 0.3;
+    var th = T * 0.34;
+    var x = cx + ax * Math.sin(th);
+    var depth = Math.cos(th);                                       // > 0: passing in front of the tower
+    var y = cy + ay * depth + Math.sin(T * 0.8) * 5 - ax * 0.12;
+    var dir = Math.cos(th) >= 0 ? 1 : -1;                           // which way it's heading
+    var s = 0.86 + 0.16 * depth;
+    var burst = Math.sin(T * 0.9) > 0.55;                           // glide, with short bursts of flapping
+    var flap = burst ? 0.35 + 0.65 * Math.abs(Math.cos(T * 11)) : 1;
+    falcon.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) scale(' +
+      (dir * s).toFixed(3) + ',' + s.toFixed(3) + ') rotate(' + (depth * -8).toFixed(1) + 'deg)';
+    if (falconWings) falconWings.setAttribute('transform', 'scale(1 ' + flap.toFixed(3) + ')');
+    falcon.style.opacity = falconAlpha.toFixed(3);
+    falcon.classList.toggle('is-behind', depth < 0);
+  }
+
+  /* ---------- the bells ---------- */
+  var audio = null, master = null, ringTimer = 0, pulseTimers = [];
+  function strike(ctx, freq, when) {
+    // A bell's partials: hum, prime, minor third, fifth, nominal and a few bright overtones.
+    [[0.5, 0.42, 3.6], [1, 0.7, 2.8], [1.183, 0.38, 2.2], [1.506, 0.22, 1.8], [2, 0.42, 1.5], [2.514, 0.12, 0.9], [3.011, 0.1, 0.7], [4.166, 0.05, 0.45]]
+      .forEach(function (p) {
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.value = freq * p[0];
+        g.gain.setValueAtTime(0.0001, when);
+        g.gain.exponentialRampToValueAtTime(p[1], when + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, when + p[2]);
+        o.connect(g);
+        g.connect(master);
+        o.start(when);
+        o.stop(when + p[2] + 0.05);
+      });
+  }
+  function chime(notes, gap) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      if (!audio) {
+        audio = new AC();
+        master = audio.createGain();
+        master.gain.value = 0.12;
+        master.connect(audio.destination);
+      }
+      if (audio.state === 'suspended') audio.resume();
+      var t = audio.currentTime + 0.04;
+      notes.forEach(function (f, i) { strike(audio, f, t + i * gap / 1000); });
+    } catch (e) { /* no audio here; the bells still swing */ }
+  }
+  function pulse() {
+    if (!rings) return;
+    var r = document.createElement('i');
+    rings.appendChild(r);
+    setTimeout(function () { r.remove(); }, 2600);
+  }
+  function ring(withSound, strikes) {
+    var gap = withSound ? 640 : 1400;
+    var n = withSound ? 4 : strikes;
+    pulseTimers.forEach(clearTimeout);
+    pulseTimers = [];
+    for (var i = 0; i < n; i++) pulseTimers.push(setTimeout(pulse, i * gap));
+    if (withSound) chime([659.25, 587.33, 523.25, 392.0], gap);     // E5 D5 C5 G4
+    scene.classList.add('is-ringing');
+    clearTimeout(ringTimer);
+    ringTimer = setTimeout(function () { scene.classList.remove('is-ringing'); }, n * gap + 1400);
+  }
+
+  /* ---------- building the tower, stone by stone ---------- */
+  var built = false, assembleTimer = 0;
+  function prepare() {
+    if (reduce.matches) return;
+    built = false;
+    clearTimeout(assembleTimer);
+    scene.classList.remove('is-assembling');
+    scene.classList.add('is-unbuilt');
+    sweep = { m: 0 };
+    handsAt(0);
+  }
+  function assemble() {
+    if (built) return;
+    built = true;
+    scene.classList.remove('is-unbuilt');
+    if (reduce.matches) { sweep = null; render(); return; }
+    void scene.offsetWidth;
+    scene.classList.add('is-assembling');
+    assembleTimer = setTimeout(function () { scene.classList.remove('is-assembling'); }, 2600);
+    // Then the clock winds itself from twelve o'clock to the right time.
+    var t0 = performance.now() + 650, dur = 1600;
+    sweep = { m: 0 };
+    (function step(now) {
+      var k = Math.max(0, Math.min(1, (now - t0) / dur));
+      k = 1 - Math.pow(1 - k, 3);
+      var a = handAngles(minutes);
+      setHands(a.h * k, (a.m + 360) * k);
+      if (k < 1) requestAnimationFrame(step);
+      else { sweep = null; handsAt(minutes); }
+    })(performance.now());
+  }
+
+  /* ---------- input ---------- */
+  var drag = null;
+  scene.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0 || e.target.closest('button, input, a, .cp-ui')) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, m: minutes, moved: false, tower: !!e.target.closest('[data-cp-tower]'), type: e.pointerType };
+  });
+  window.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved) {
+      if (Math.abs(dx) < 6) return;
+      if (drag.type !== 'mouse' && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+      drag.moved = true;
+      scene.classList.add('is-scrubbing');
+      try { scene.setPointerCapture(e.pointerId); } catch (err) { /* fine */ }
+      setMode('scrub');
+    }
+    setMinutes(drag.m + dx / Math.max(1, geo.W) * 720);   // the card's width is twelve hours
+  });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && drag.tower && e.type === 'pointerup') ring(true);
+    scene.classList.remove('is-scrubbing');
+    drag = null;
+  }
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+  if (range) range.addEventListener('input', function () { setMode('scrub'); setMinutes(+range.value); });
+  if (nowBtn) nowBtn.addEventListener('click', backToNow);
+  if (ringBtn) ringBtn.addEventListener('click', function () { ring(true); });
+
+  /* ---------- the sky's small things: stars and city lights ---------- */
+  function makeStars() {
+    var box = $('[data-cp-stars]');
+    if (!box) return;
+    var html = '';
+    for (var g = 0; g < 3; g++) {
+      html += '<b>';
+      for (var i = 0; i < 34; i++) {
+        var size = Math.random() < 0.12 ? 2 : Math.random() < 0.5 ? 1.5 : 1;
+        html += '<i style="left:' + (Math.random() * 100).toFixed(2) + '%;top:' + (Math.pow(Math.random(), 1.4) * 100).toFixed(2) +
+          '%;width:' + size + 'px;height:' + size + 'px;opacity:' + (0.35 + Math.random() * 0.65).toFixed(2) + '"></i>';
+      }
+      html += '</b>';
+    }
+    box.innerHTML = html;
+  }
+  function makeLights() {
+    var near = $('[data-cp-near]');
+    if (!near) return;
+    var svg = '';
+    for (var i = 0; i < 150; i++) {
+      var x = Math.random() * 1240 - 20, y = 433 + Math.pow(Math.random(), 0.8) * 22;
+      svg += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (0.7 + Math.random() * 0.8).toFixed(2) + '"' +
+        (Math.random() < 0.25 ? ' class="w"' : '') + '/>';
+    }
+    near.innerHTML = svg;
+  }
+
+  /* ---------- start ---------- */
+  makeStars();
+  makeLights();
+  scene.classList.add('is-live');
+  layout();
+
+  var Crew = window.Crew;
+  var crewOn = !!(Crew && Crew.isActive && Crew.isActive());
+  if (!reduce.matches) {
+    prepare();
+    if (!crewOn) {
+      if ('IntersectionObserver' in window) {
+        var io = new IntersectionObserver(function (en) {
+          if (en[0].isIntersecting) { io.disconnect(); assemble(); }
+        }, { threshold: 0.35 });
+        io.observe(scene);
+      } else assemble();
+    }
+  }
+  document.addEventListener('crew:reveal', function (e) { if (e.target === scene) prepare(); });
+  document.addEventListener('crew:built', function (e) {
+    if (e.target === scene) setTimeout(assemble, 120);
+  });
+
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (en) { inView = en[0].isIntersecting; syncLoops(); }, { rootMargin: '80px' }).observe(scene);
+  } else { inView = true; syncLoops(); }
+  document.addEventListener('visibilitychange', syncLoops);
+  reduce.addEventListener && reduce.addEventListener('change', syncLoops);
+
+  var resizeRaf = 0;
+  window.addEventListener('resize', function () {
+    cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(layout);
+  });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+
+  window.Campanile = {
+    ring: function () { ring(true); },
+    now: backToNow
+  };
+})();
