@@ -783,6 +783,7 @@
   function startHang() {
     if (hang.on || !hangAllowed() || anyBusy()) return;
     hang.on = true;
+    root.classList.add('crew-hangout');                  // every face in the nav lights up
     var token = ++hang.token;
     addTick(hangTick);
     members.forEach(function (m, i) {
@@ -792,6 +793,7 @@
   function stopHang() {
     if (!hang.on) return;
     hang.on = false;
+    root.classList.remove('crew-hangout');
     hang.token++;
     ticks.delete(hangTick);
     members.forEach(function (m) {

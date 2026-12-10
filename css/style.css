@@ -264,6 +264,9 @@ kbd {
 .face:first-child { margin-left: 0; }
 .presence:hover .face { transform: translateX(calc(var(--i) * 3px)); }
 .face.is-busy { box-shadow: 0 0 0 2px var(--c); }
+.crew-hangout .presence .face { box-shadow: 0 0 0 2px var(--c), 0 0 12px var(--c); animation: face-glow 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * 0.2s); }
+@keyframes face-glow { 50% { box-shadow: 0 0 0 2px var(--c), 0 0 4px var(--c); } }
+@media (prefers-reduced-motion: reduce) { .crew-hangout .presence .face { animation: none; } }
 
 .nav__cmd {
   display: inline-flex; align-items: center; gap: 3px; height: 34px; padding: 0 10px;
