@@ -15,7 +15,7 @@ My portfolio: who I am, what I build, where I've been and where I'm going.
   - **MonkeyNotes:** its HTML is typed live while the page builds itself block by block.
   - **Future Investors Club:** a stock chart rallies across the window and lifts the screenshot with it.
   - **Eco Clean:** a cleaning cursor wipes murky water off the screen, and the water ripples under your pointer afterwards.
-  Tall screenshots scroll by themselves, Animator flips through its drawings, and hovering a project link previews the site or repo.
+  Once a project lands, its window plays a recording of the real site in use: Cardly's study cards flipping and its AI tutor answering, Cold Mail's inbox being filtered and searched, Animator's drawings moving, MonkeyNotes being typed, and Eco Clean's service tabs and before/after sliders. The slideshow moves on when a recording ends, and hovering a project link previews the site or repo.
 - **Pixel jumps.** Long jumps between sections wipe the screen with pixels instead of scrolling past everything.
 - **A portrait with an orbit.** The tools I use circle the photo in 3D, passing behind and in front of it; the ring tips toward the pointer.
 - **The Campanile, live.** Sather Tower against the real Berkeley sky. The sun and moon sit where they are right now (looking west toward the Golden Gate), and the sky, fog and floodlights follow the time of day. The clock keeps Pacific time, and the bells toll the hour from 8 AM to 10 PM, as the real carillon does. Drag the scene or the timeline to travel through the day, and click the tower to ring the bells. Its layers part as the pointer crosses it.
@@ -39,7 +39,7 @@ js/entrances.js     the six project entrances (canvas)
 js/carousel.js      the project carousel, link previews
 js/motion.js        scroll and pointer motion: hero exit, handoffs, chapter counter, highlight, magnetic titles, button fill, skew
 js/fx.js            the section entrance transitions
-assets/             photo, project screenshots, resume, social card
+assets/             photo, project recordings and posters, resume, social card
 404.html            not-found page
 ```
 

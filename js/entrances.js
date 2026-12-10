@@ -55,9 +55,10 @@
     var g = c.getContext('2d');
     g.fillStyle = '#0b0e15';
     g.fillRect(0, 0, c.width, c.height);
-    if (img && img.naturalWidth) {
-      var s = Math.max(c.width / img.naturalWidth, c.height / img.naturalHeight);
-      var dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+    var iw = img && (img.naturalWidth || img.videoWidth), ih = img && (img.naturalHeight || img.videoHeight);
+    if (iw) {
+      var s = Math.max(c.width / iw, c.height / ih);
+      var dw = iw * s, dh = ih * s;
       try { g.drawImage(img, (c.width - dw) / 2, 0, dw, dh); } catch (e) { /* not decodable */ }
     }
     return c;
@@ -784,6 +785,13 @@
   }
   /* Re-reads the picture from a scrolling screenshot, so ripples move with the page under them. */
   Water.prototype.resample = function (img, viewW) {
+    if (img && img.tagName === 'VIDEO') {                    // a playing clip: take its current frame
+      if (!img.videoWidth) return;
+      if (!this.rs) { this.rs = document.createElement('canvas'); this.rs.width = this.w; this.rs.height = this.h; }
+      try { this.rs.getContext('2d').drawImage(img, 0, 0, this.w, this.h); } catch (e) { return; }
+      this.src = pixels(this.rs) || this.src;
+      return;
+    }
     if (!img || !img.naturalWidth) return;
     var m = /matrix\(([^)]+)\)/.exec(getComputedStyle(img).transform), ty = m ? parseFloat(m[1].split(',')[5]) || 0 : 0;
     if (!this.rs) { this.rs = document.createElement('canvas'); this.rs.width = this.w; this.rs.height = this.h; }
@@ -823,7 +831,7 @@
   };
   /* Renders the water: light bends through the ripples, and anything not
      yet wiped stays murky. */
-  Water.prototype.render = function (cleanAll) {
+  Water.prototype.render = function (cleanAll, onlyWaves) {
     var w = this.w, h = this.h, a = this.a, src = this.src, out = this.img.data, cl = this.clean;
     for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
       var i = y * w + x;
@@ -838,7 +846,8 @@
       out[o] = clamp(lerp(r, gray * 0.35 + 30, m * 0.75) + shine, 0, 255);
       out[o + 1] = clamp(lerp(g, gray * 0.45 + 70, m * 0.75) + shine, 0, 255);
       out[o + 2] = clamp(lerp(bl, gray * 0.5 + 110, m * 0.75) + shine * 1.2, 0, 255);
-      out[o + 3] = 255;
+      /* Over a live page, still water is see-through, so only the ripples are redrawn. */
+      out[o + 3] = onlyWaves ? clamp(((dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)) * 26 + (a[i] < 0 ? -a[i] : a[i]) * 9, 0, 255) : 255;
     }
     this.og.putImageData(this.img, 0, 0);
   };
@@ -923,14 +932,14 @@
     var E = setup(o), g = E.g;
     var w = Math.min(300, Math.round(E.W / E.dpr / 2.2)), h = Math.round(w * E.H / E.W);
     var W = new Water(E, w, h), raf = 0, idle = 0, stopped = false, last = null, n = 0;
-    var pan = !!(o.img && o.img.closest && o.img.closest('[data-pan]'));
+    var pan = !!(o.img && (o.img.tagName === 'VIDEO' || (o.img.closest && o.img.closest('[data-pan]'))));
     if (pan) W.resample(o.img, o.rect.w);
     function frame() {
       raf = 0;
       if (stopped) return;
       var e = W.step(0.97);
       if (pan && (n++ % 2 === 0)) W.resample(o.img, o.rect.w);
-      W.render(1);
+      W.render(1, true);
       clear(E);
       g.drawImage(W.out, E.X, E.Y, E.W, E.H);
       idle = e < 0.02 ? idle + 1 : 0;

@@ -50,6 +50,8 @@
       fxName: el.getAttribute('data-fx-name') || '',
       pan: el.hasAttribute('data-pan'),
       shots: (el.getAttribute('data-shots') || '').split(/\s+/).filter(Boolean),
+      clip: el.getAttribute('data-clip') || '',
+      video: null,
       name: title ? title.textContent.trim() : 'Project ' + (i + 1),
       panel: panel
     };
@@ -250,12 +252,15 @@
   }
   function enter(k) {
     var d = data[k];
+    var first = !entered;
     entered = true;
     setLabel(d.fxName);
+    if (first) sync();                                   // the slideshow can start now
     stopFx();
     stopLive(d);
     if (!motion() || !window.Entrances || !canvas || !canvas.getContext) { goLive(d); return; }
     d.el.classList.add('is-waiting');
+    clipFor(d);
     ready(d.img).then(function () {
       if (k !== index || fxCtl) return;
       d.el.appendChild(canvas);
@@ -276,9 +281,43 @@
     });
   }
 
-  /* While a window is in front: tall sites scroll, Animator flips drawings. */
+  /* A recording of the real site being used, played once the entrance lands. */
+  function clipFor(d) {
+    if (!d.clip || !motion()) return null;
+    if (!d.video) {
+      var v = document.createElement('video');
+      v.className = 'cw__clip';
+      v.muted = true; v.defaultMuted = true;
+      v.playsInline = true;
+      v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
+      v.preload = 'auto';
+      v.disablePictureInPicture = true;
+      v.poster = d.img.getAttribute('src');
+      v.addEventListener('playing', function () { if (d.el.classList.contains('is-live')) v.classList.add('is-on'); });
+      v.addEventListener('ended', function () {
+        if (data[index] !== d || !d.el.classList.contains('is-live')) return;
+        if (running()) go(index + 1, 'auto');                 // the slideshow moves on after one run
+        else { v.currentTime = 0; v.play().catch(function () {}); }   // someone is watching: keep it going
+      });
+      v.addEventListener('error', function () { d.clipFailed = true; v.classList.remove('is-on'); });
+      v.src = d.clip;
+      d.img.parentNode.insertBefore(v, d.img.nextSibling);
+      d.video = v;
+    }
+    return d.video;
+  }
+  function clipOn(d) { return !!(d && d.video && !d.clipFailed && d.video.classList.contains('is-on')); }
+
+  /* While a window is in front, its site is shown in use. */
   function goLive(d) {
     d.el.classList.add('is-live');
+    var v = clipFor(d);
+    if (v && !d.clipFailed) {
+      try { v.currentTime = 0; } catch (e) { /* not loaded yet */ }
+      var pl = v.play();
+      if (pl && pl.catch) pl.catch(function () { d.clipFailed = true; });
+      return;
+    }
     if (d.shots.length > 1 && motion()) {
       d.shots.forEach(function (src) { var im = new Image(); im.decoding = 'async'; im.src = src; });
       clearInterval(cycleTimer);
@@ -306,6 +345,7 @@
   function stopLive(d) {
     if (!d) return;
     d.el.classList.remove('is-live');
+    if (d.video) { d.video.pause(); d.video.classList.remove('is-on'); }
     clearInterval(cycleTimer);
     clearTimeout(cycleSwap);
     cycleTimer = 0;
@@ -321,10 +361,18 @@
     var dt = lastT ? Math.min(now - lastT, 100) : 0;
     lastT = now;
     if (!running()) { lastT = 0; return; }
-    if (!fxCtl) elapsed += dt;
-    var p = clamp(elapsed / DWELL, 0, 1);
-    if (pips[index]) pips[index].style.setProperty('--p', p.toFixed(4));
-    if (p >= 1) go(index + 1, 'auto');
+    var d = data[index], p;
+    if (d.clip && !d.clipFailed && motion() && (fxCtl || d.el.classList.contains('is-live'))) {
+      /* A clip sets its own pace: the bar follows it, and its end moves the slideshow on. */
+      var v = d.video;
+      p = v && v.duration && isFinite(v.duration) && clipOn(d) ? clamp(v.currentTime / v.duration, 0, 1) : 0;
+      if (pips[index]) pips[index].style.setProperty('--p', p.toFixed(4));
+    } else {
+      if (!fxCtl) elapsed += dt;
+      p = clamp(elapsed / DWELL, 0, 1);
+      if (pips[index]) pips[index].style.setProperty('--p', p.toFixed(4));
+      if (p >= 1) go(index + 1, 'auto');
+    }
     autoRaf = requestAnimationFrame(tick);
   }
   function sync() {
@@ -469,7 +517,7 @@
         if (!ripple || !ripple.alive()) {
           d.el.appendChild(canvas);
           var dpr = fit();
-          ripple = window.Entrances.ripples({ canvas: canvas, rect: screenRect(d), dpr: dpr, img: d.img, done: function () { ripple = null; } });
+          ripple = window.Entrances.ripples({ canvas: canvas, rect: screenRect(d), dpr: dpr, img: clipOn(d) ? d.video : d.img, done: function () { ripple = null; } });
         }
         ripple.poke(clamp(fx, 0, 1), clamp(fy, 0, 1));
       }
