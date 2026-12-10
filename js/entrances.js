@@ -9,7 +9,7 @@
      mail       Cold Mail    envelopes fly in like new mail, land in a grid
                              and open into pieces of the screenshot
      drawn      Animator     its own code types itself out, then the picture
-                             is drawn: sketch lines trace it, colour washes in
+                             is drawn: a pencil sketches it, colour washes in
      built      MonkeyNotes  the page's HTML is typed while the page builds
                              itself block by block next to it
      market     FIC          a stock chart draws itself, the screenshot fills
@@ -353,12 +353,68 @@
     '  ])',
     '}'
   ];
+  /* Orders sketch points into one wandering line, nearest neighbour first, so a pencil can follow it. */
+  function pencilPath(pts, cols, rows) {
+    var B = 6, bc = Math.ceil(cols / B), br = Math.ceil(rows / B), buckets = [];
+    for (var i = 0; i < bc * br; i++) buckets.push([]);
+    pts.forEach(function (p) { buckets[((p.y / B) | 0) * bc + ((p.x / B) | 0)].push(p); });
+    var out = [], left = pts.length;
+    var cur = pts.reduce(function (m, p) { return p.x + p.y * 1.4 < m.x + m.y * 1.4 ? p : m; }, pts[0]);
+    while (cur) {
+      var bx = (cur.x / B) | 0, by = (cur.y / B) | 0, list = buckets[by * bc + bx];
+      list.splice(list.indexOf(cur), 1);
+      out.push(cur);
+      if (--left <= 0) break;
+      var best = null, bd = Infinity;
+      for (var r = 0; r < Math.max(bc, br) && !best; r++) {
+        for (var yy = by - r; yy <= by + r; yy++) {
+          if (yy < 0 || yy >= br) continue;
+          for (var xx = bx - r; xx <= bx + r; xx++) {
+            if (xx < 0 || xx >= bc || (Math.abs(xx - bx) !== r && Math.abs(yy - by) !== r)) continue;
+            var l = buckets[yy * bc + xx];
+            for (var j = 0; j < l.length; j++) {
+              var dx = l[j].x - cur.x, dy = l[j].y - cur.y, dd = dx * dx + dy * dy;
+              if (dd < bd) { bd = dd; best = l[j]; }
+            }
+          }
+        }
+      }
+      cur = best;
+    }
+    return out;
+  }
+  /* A yellow pencil whose graphite tip sits on (x, y). */
+  function pencil(g, x, y, k, alpha, sway) {
+    if (alpha <= 0.01) return;
+    var L = 118 * k, Wd = 13 * k, cone = 20 * k;
+    g.save();
+    g.globalAlpha = alpha;
+    g.translate(x, y);
+    g.rotate(-0.85 + sway);                                  // leaning up and to the right
+    g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 14 * k; g.shadowOffsetX = -6 * k; g.shadowOffsetY = 8 * k;
+    g.fillStyle = '#f2b81d';                                 // the painted body
+    g.fillRect(cone, -Wd / 2, L - cone, Wd);
+    g.shadowColor = 'transparent';
+    g.fillStyle = '#d99a0b'; g.fillRect(cone, Wd / 6, L - cone, Wd / 3);      // its facets
+    g.fillStyle = '#ffd765'; g.fillRect(cone, -Wd / 2, L - cone, Wd / 5);
+    g.fillStyle = '#e8c99a';                                 // sharpened wood
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(cone, -Wd / 2); g.lineTo(cone, Wd / 2); g.closePath(); g.fill();
+    g.fillStyle = '#2a2d33';                                 // the graphite point
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(cone * 0.38, -Wd * 0.19); g.lineTo(cone * 0.38, Wd * 0.19); g.closePath(); g.fill();
+    g.fillStyle = '#b9bec7'; g.fillRect(L, -Wd / 2, 11 * k, Wd);             // ferrule
+    g.fillStyle = '#8d939e'; g.fillRect(L + 3 * k, -Wd / 2, 1.5 * k, Wd); g.fillRect(L + 7 * k, -Wd / 2, 1.5 * k, Wd);
+    g.fillStyle = '#ef8aa0';                                 // eraser
+    g.beginPath();
+    if (g.roundRect) g.roundRect(L + 11 * k, -Wd / 2, 11 * k, Wd, [0, 4 * k, 4 * k, 0]); else g.rect(L + 11 * k, -Wd / 2, 11 * k, Wd);
+    g.fill();
+    g.restore();
+  }
   function drawn(o) {
     var E = setup(o), g = E.g, d = E.dpr, rnd = rng(5);
     var n = totalChars(ANIMATOR);
 
     /* Sketch lines: the strongest edges in the picture, traced in order. */
-    var cs = Math.max(2 * d, Math.round(E.W / 230));
+    var cs = Math.max(2 * d, Math.round(E.W / 300));
     var cols = Math.ceil(E.W / cs), rows = Math.ceil(E.H / cs);
     var small = document.createElement('canvas');
     small.width = cols; small.height = rows;
@@ -375,22 +431,47 @@
       mags.push(mg);
       edges.push({ x: x, y: y, m: mg, c: sd ? [sd[k * 4], sd[k * 4 + 1], sd[k * 4 + 2]] : WHITE });
     }
-    mags.sort(function (a, b) { return a - b; });
-    var cut = mags[Math.floor(mags.length * 0.84)] || 1;
+    /* Only the artwork is sketched: the canvas right of the code pane, below the toolbar. */
+    edges = edges.filter(function (e) { return e.x > cols * 0.43 && e.y > rows * 0.125; });
+    mags = edges.map(function (e) { return e.m; }).sort(function (a, b) { return a - b; });
+    var cut = mags[Math.floor(mags.length * 0.8)] || 1;
     edges = edges.filter(function (e) { return e.m >= cut; });
-    var cx = cols / 2, cy = rows / 2;
+    edges.forEach(function (e) { e.jx = (rnd() - 0.5) * 0.7; e.jy = (rnd() - 0.5) * 0.7; });   // a hand, not a grid
     edges.forEach(function (e) {
-      var ang = (Math.atan2(e.y - cy, e.x - cx) + Math.PI) / (Math.PI * 2);
-      e.o = clamp(ang * 0.7 + rnd() * 0.3, 0, 1);
-      var lift = Math.max(e.c[0], e.c[1], e.c[2]) || 1;
-      var s = clamp(230 / lift, 1, 3.2);                  // brighten, like light on a dark canvas
-      e.c = [Math.min(255, e.c[0] * s), Math.min(255, e.c[1] * s), Math.min(255, e.c[2] * s)];
+      /* Graphite: mostly pale gray, with a hint of the picture's colour. */
+      var lift = Math.max(e.c[0], e.c[1], e.c[2]) || 1, sc = clamp(230 / lift, 1, 3.2);
+      e.c = [lerp(Math.min(255, e.c[0] * sc), 214, 0.6), lerp(Math.min(255, e.c[1] * sc), 218, 0.6), lerp(Math.min(255, e.c[2] * sc), 228, 0.6)];
     });
+    var path = pencilPath(edges, cols, rows);
+    /* The sketch builds up on its own sheet, so each frame only adds new strokes. */
+    var paper = document.createElement('canvas');
+    paper.width = E.CW; paper.height = E.CH;
+    var pg = paper.getContext('2d');
+    pg.lineCap = 'round'; pg.lineJoin = 'round';
+    pg.lineWidth = Math.max(1, cs * 0.45);
+    var inked = 0;
+    function pt(e) { return [E.X + (e.x + 0.5 + e.jx) * cs, E.Y + (e.y + 0.5 + e.jy) * cs]; }
+    function ink(upTo) {
+      for (; inked < upTo; inked++) {
+        var e = path[inked], prev = path[inked - 1];
+        var p1 = pt(e);
+        pg.strokeStyle = rgb(e.c, 0.55 + 0.45 * rnd());
+        pg.beginPath();
+        if (prev && Math.abs(prev.x - e.x) <= 3 && Math.abs(prev.y - e.y) <= 3) {
+          var p0 = pt(prev);
+          pg.moveTo(p0[0], p0[1]);
+        } else {
+          pg.moveTo(p1[0] - cs * 0.2, p1[1]);
+        }
+        pg.lineTo(p1[0], p1[1]);
+        pg.stroke();
+      }
+    }
     /* Colour blooms in from a few points, like paint on wet paper. */
     var blooms = [];
-    for (var b = 0; b < 9; b++) blooms.push({ x: E.X + rnd() * E.W, y: E.Y + rnd() * E.H, at: 2050 + rnd() * 380 });
+    for (var b = 0; b < 9; b++) blooms.push({ x: E.X + rnd() * E.W, y: E.Y + rnd() * E.H, at: 3150 + rnd() * 380 });
 
-    var TYPE = 1150, RUN = 1300, SKETCH = 1450, WASH = 2050, END = 3050;
+    var TYPE = 1150, RUN = 1300, SKETCH = 1450, DRAW = 1650, WASH = 3150, END = 4150;
     var box = { x: E.X + E.W * 0.06, y: E.Y + E.H * 0.1, w: E.W * 0.88, h: E.H * 0.8 };
     return run(o, function (t) {
       clear(E);
@@ -423,16 +504,18 @@
         g.globalAlpha = 1;
       }
       if (t > SKETCH) {
-        var drawnTo = prog(t, SKETCH, 720), fade = 1 - prog(t, WASH + 300, 600);
-        g.globalAlpha = fade;
-        for (var q = 0; q < edges.length; q++) {
-          var e = edges[q];
-          if (e.o > drawnTo) continue;
-          var hot = clamp((drawnTo - e.o) * 12, 0, 1);    // the pen tip glows gold
-          g.fillStyle = hot < 1 ? rgb([lerp(253, e.c[0], hot), lerp(181, e.c[1], hot), lerp(21, e.c[2], hot)]) : rgb(e.c);
-          g.fillRect(E.X + e.x * cs, E.Y + e.y * cs, cs * 0.9, cs * 0.9);
-        }
+        var drew = inOutCubic(prog(t, SKETCH, DRAW));
+        ink(Math.floor(path.length * drew));
+        g.globalAlpha = 1 - prog(t, WASH + 300, 600);
+        g.drawImage(paper, 0, 0);
         g.globalAlpha = 1;
+        /* The pencil rides the end of the line, then lifts away. */
+        var at = path[Math.max(0, inked - 1)];
+        if (at) {
+          var tip = pt(at), off = outCubic(prog(t, SKETCH + DRAW, 600));
+          var wob = Math.sin(t / 37) * 1.5 * d;
+          pencil(g, tip[0] + off * E.W * 0.25 + wob, tip[1] - off * E.H * 0.35, d * clamp(E.W / (560 * d), 0.7, 1.3), 1 - off, Math.sin(t / 90) * 0.06);
+        }
       }
       if (t > WASH) {
         g.save();
