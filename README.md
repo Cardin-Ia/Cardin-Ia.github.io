@@ -8,11 +8,19 @@ My portfolio: who I am, what I build, where I've been and where I'm going.
 
 - **A crew of cursors builds the page.** Named cursors drag out the first screen and type each section's title. Press `Esc` to skip, add `?nobuild` to the URL, or turn it off from the command menu. It stays off for anyone who prefers reduced motion.
 - **Every section has its own entrance.** Labels decode from random glyphs, paragraphs rise word by word, cards flip up, fan out like a dealt hand or swing in on a hinge, awards zoom in, and the timeline draws itself.
-- **All projects in 3D windows.** Every project is on the page, each screenshot in a browser window tipped in 3D that leans as it scrolls and turns toward the pointer. As each one arrives, its screenshot condenses out of a cloud of gray pixels. Tall screenshots scroll by themselves, and Animator flips through its drawings.
+- **A project carousel where every project makes its own entrance.** The projects turn on a 3D coverflow you can drag, swipe, scroll sideways, step through with the arrow keys or let play. Each one arrives in a way that fits it:
+  - **Cardly:** a cloud of particles forms the word "Cardly", then morphs into the site.
+  - **Cold Mail:** envelopes fly in, land in a grid and open into the screenshot.
+  - **Animator:** its real Gleam drawing code types itself out, runs, and a pen traces the drawing before the colour floods in.
+  - **MonkeyNotes:** its HTML is typed live while the page builds itself block by block.
+  - **Future Investors Club:** a stock chart rallies across the window and lifts the screenshot with it.
+  - **Eco Clean:** a cleaning cursor wipes murky water off the screen, and the water ripples under your pointer afterwards.
+  Tall screenshots scroll by themselves, Animator flips through its drawings, and hovering a project link previews the site or repo.
 - **Pixel jumps.** Long jumps between sections wipe the screen with pixels instead of scrolling past everything.
 - **A portrait with an orbit.** The tools I use circle the photo in 3D, passing behind and in front of it; the ring tips toward the pointer.
 - **The Campanile, live.** Sather Tower against the real Berkeley sky. The sun and moon sit where they are right now (looking west toward the Golden Gate), and the sky, fog and floodlights follow the time of day. The clock keeps Pacific time, and the bells toll the hour from 8 AM to 10 PM, as the real carillon does. Drag the scene or the timeline to travel through the day, and click the tower to ring the bells. Its layers part as the pointer crosses it.
 - **Command menu** (`⌘K` / `Ctrl K` or `/`): jump to a section, copy my email, open my resume or a project, ring the bells.
+- **Scroll and pointer touches.** The first screen tips away in 3D as you scroll, each section's title hands off to the next, a chapter counter rolls to the section you're in, the About text lights up word by word as you read, titles lean toward the pointer, buttons fill from where the pointer enters, and grids skew slightly with scroll speed.
 - Drag-to-select on the background, cards that lean toward the pointer, a live Berkeley clock, an animated timeline and a custom 404 page.
 - Everything that moves holds still for anyone who prefers reduced motion.
 
@@ -27,8 +35,10 @@ js/crew.js          the cursor crew that builds the page
 js/site.js          navigation, command menu, selection, clock, timeline
 js/campanile.js     the live Campanile scene
 js/rift.js          the pixel transitions
-js/projects.js      the project windows and their pixel builds
-js/fx.js            the scroll transitions
+js/entrances.js     the six project entrances (canvas)
+js/carousel.js      the project carousel, link previews
+js/motion.js        scroll and pointer motion: hero exit, handoffs, chapter counter, highlight, magnetic titles, button fill, skew
+js/fx.js            the section entrance transitions
 assets/             photo, project screenshots, resume, social card
 404.html            not-found page
 ```

@@ -1,0 +1,813 @@
+/* ==========================================================================
+   Project entrances
+   Each project in the carousel arrives with its own transition, drawn on a
+   canvas over its window, and each one fits the project:
+
+     particles  Cardly       particles gather into the word "Cardly", then
+                             morph into the screenshot, like a flashcard
+                             turning from its term to its answer
+     mail       Cold Mail    envelopes fly in like new mail, land in a grid
+                             and open into pieces of the screenshot
+     drawn      Animator     its own code types itself out, then the picture
+                             is drawn: sketch lines trace it, colour washes in
+     built      MonkeyNotes  the page's HTML is typed while the page builds
+                             itself block by block next to it
+     market     FIC          a stock chart draws itself, the screenshot fills
+                             in under the line, then the market rallies
+     water      Eco Clean    a cursor drags through water and wipes the
+                             screen clean; afterwards, ripples follow yours
+
+   Entrances.play(name, o) starts one. o.canvas is the canvas, o.rect the
+   screen's box in it (CSS pixels), o.dpr its pixel ratio, o.img the loaded
+   screenshot and o.done(), called once the real image can show. It returns
+   { stop() }. Entrances.ripples(o) keeps water live under the pointer.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  var GOLD = [253, 181, 21], BLUE = [91, 140, 255], VIOLET = [167, 139, 250], WHITE = [238, 242, 250];
+  var MONO = '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+  var SANS = 'Geist, "Inter", system-ui, sans-serif';
+
+  /* ---------- helpers ---------- */
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function outCubic(t) { return 1 - Math.pow(1 - t, 3); }
+  function inOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+  function outBack(t) { var c = 1.6; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }
+  function prog(t, start, dur) { return clamp((t - start) / dur, 0, 1); }
+  function rgb(c, a) { return a == null ? 'rgb(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ')' : 'rgba(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ',' + a + ')'; }
+  function rng(seed) {
+    var s = seed >>> 0;
+    return function () {
+      s = (s + 0x6d2b79f5) >>> 0;
+      var t = Math.imul(s ^ (s >>> 15), s | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /* The screenshot as the window shows it: covering the box, top-anchored. */
+  function snapshot(img, w, h) {
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w));
+    c.height = Math.max(1, Math.round(h));
+    var g = c.getContext('2d');
+    g.fillStyle = '#0b0e15';
+    g.fillRect(0, 0, c.width, c.height);
+    if (img && img.naturalWidth) {
+      var s = Math.max(c.width / img.naturalWidth, c.height / img.naturalHeight);
+      var dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+      try { g.drawImage(img, (c.width - dw) / 2, 0, dw, dh); } catch (e) { /* not decodable */ }
+    }
+    return c;
+  }
+  function pixels(c) {
+    try { return c.getContext('2d').getImageData(0, 0, c.width, c.height).data; } catch (e) { return null; }
+  }
+  function colorAt(data, w, h, x, y) {
+    if (!data) return [120, 130, 150];
+    var i = (clamp(Math.round(y), 0, h - 1) * w + clamp(Math.round(x), 0, w - 1)) * 4;
+    return [data[i], data[i + 1], data[i + 2]];
+  }
+
+  /* The common frame: geometry in device pixels, a clock, and stop(). */
+  function setup(o) {
+    var dpr = o.dpr || 1;
+    var g = o.canvas.getContext('2d');
+    var E = {
+      g: g, dpr: dpr,
+      X: o.rect.x * dpr, Y: o.rect.y * dpr, W: o.rect.w * dpr, H: o.rect.h * dpr,
+      CW: o.canvas.width, CH: o.canvas.height
+    };
+    E.shot = snapshot(o.img, E.W, E.H);
+    return E;
+  }
+  function run(o, frame) {
+    var raf = 0, t0 = 0, stopped = false;
+    function tick(now) {
+      raf = 0;
+      if (stopped) return;
+      if (!t0) t0 = now;
+      var more = frame(now - t0, now);
+      if (more) raf = requestAnimationFrame(tick);
+      else { stopped = true; if (o.done) o.done(); }
+    }
+    raf = requestAnimationFrame(tick);
+    return {
+      stop: function () {
+        if (stopped) return;
+        stopped = true;
+        if (raf) cancelAnimationFrame(raf);
+        if (o.done) o.done();
+      }
+    };
+  }
+  function clear(E) {
+    E.g.setTransform(1, 0, 0, 1, 0, 0);
+    E.g.globalAlpha = 1;
+    E.g.clearRect(0, 0, E.CW, E.CH);
+  }
+  function backdrop(E, color) {
+    E.g.fillStyle = color || '#0b0e15';
+    E.g.fillRect(E.X, E.Y, E.W, E.H);
+  }
+  function fadeShot(E, a) {
+    if (a <= 0) return;
+    E.g.globalAlpha = clamp(a, 0, 1);
+    E.g.drawImage(E.shot, E.X, E.Y);
+    E.g.globalAlpha = 1;
+  }
+
+  /* A tiny code editor, for the entrances that are written live. */
+  function tokens(line, kind) {
+    var out = [], m;
+    var re = kind === 'html'
+      ? /(<\/?[a-z0-9!]+)|(\s[a-z-]+=)|("[^"]*")|(>)|([^<"\s>]+|\s+)/gi
+      : /(\/\/.*$)|("[^"]*")|(\b(?:fn|let|case|True|False|list)\b)|(\b[A-Z][A-Za-z]*\b)|(\b\d+\b)|([A-Za-z_]+|[^A-Za-z_\d"]+|\d+)/g;
+    while ((m = re.exec(line))) {
+      var c = '#d7deeb';
+      if (kind === 'html') {
+        if (m[1]) c = '#f25c9a'; else if (m[2]) c = '#fdb515'; else if (m[3]) c = '#7ee0a8'; else if (m[4]) c = '#f25c9a';
+      } else {
+        if (m[1]) c = '#6b7590'; else if (m[2]) c = '#7ee0a8'; else if (m[3]) c = '#f25c9a'; else if (m[4]) c = '#fdb515'; else if (m[5]) c = '#ff9b6a';
+      }
+      out.push([m[0], c]);
+      if (!m[0].length) re.lastIndex++;
+    }
+    return out;
+  }
+  function editor(E, box, lines, kind, typed, alpha, caretOn) {
+    var g = E.g, d = E.dpr;
+    var fs = clamp(box.w / 34, 8.5 * d, 14 * d);
+    var lh = fs * 1.55, pad = fs * 1.1, gutter = fs * 2.6;
+    g.save();
+    g.globalAlpha = alpha;
+    g.beginPath();
+    if (g.roundRect) g.roundRect(box.x, box.y, box.w, box.h, 10 * d); else g.rect(box.x, box.y, box.w, box.h);
+    g.fillStyle = 'rgba(11, 14, 21, 0.94)';
+    g.fill();
+    g.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    g.lineWidth = d;
+    g.stroke();
+    g.clip();
+    g.font = '500 ' + fs + 'px ' + MONO;
+    g.textBaseline = 'top';
+    var left = typed, caret = null;
+    for (var i = 0; i < lines.length; i++) {
+      var y = box.y + pad + i * lh;
+      if (y > box.y + box.h) break;
+      g.fillStyle = '#4b5468';
+      g.fillText(String(i + 1), box.x + pad * 0.6, y);
+      if (left <= 0) continue;
+      var x = box.x + pad * 0.6 + gutter;
+      var toks = tokens(lines[i], kind);
+      for (var k = 0; k < toks.length && left > 0; k++) {
+        var text = toks[k][0].slice(0, left);
+        left -= text.length;
+        g.fillStyle = toks[k][1];
+        g.fillText(text, x, y);
+        x += g.measureText(text).width;
+      }
+      if (left <= 0) caret = [x, y];
+      else left -= 1;                         // the newline
+    }
+    if (caretOn && caret) {
+      g.fillStyle = '#fdb515';
+      g.fillRect(caret[0] + d, caret[1] - fs * 0.1, Math.max(1.5 * d, fs * 0.12), fs * 1.2);
+    }
+    g.restore();
+  }
+  function totalChars(lines) { return lines.reduce(function (n, l) { return n + l.length + 1; }, 0); }
+
+  /* ---------- Cardly: particles become the word, then the screenshot ---------- */
+  function particles(o) {
+    var E = setup(o), g = E.g, d = E.dpr;
+    var cs = Math.max(4 * d, Math.round(E.W / 100));
+    var cols = Math.ceil(E.W / cs), rows = Math.ceil(E.H / cs);
+    var data = pixels(E.shot), rnd = rng(7);
+
+    /* Points inside the word. */
+    var T = document.createElement('canvas');
+    T.width = Math.round(E.W); T.height = Math.round(E.H);
+    var tg = T.getContext('2d');
+    var size = E.H * 0.36;
+    tg.font = '700 ' + size + 'px ' + SANS;
+    var tw = tg.measureText('Cardly').width;
+    if (tw > E.W * 0.78) { size *= E.W * 0.78 / tw; tg.font = '700 ' + size + 'px ' + SANS; }
+    tg.textAlign = 'center';
+    tg.textBaseline = 'middle';
+    tg.fillStyle = '#fff';
+    tg.fillText('Cardly', E.W / 2, E.H * 0.52);
+    var td = pixels(T), pts = [];
+    var step = Math.max(2, Math.round(cs * 0.55));
+    for (var y = 0; y < T.height; y += step) for (var x = 0; x < T.width; x += step) {
+      if (td && td[(y * T.width + x) * 4 + 3] > 120) pts.push([x, y]);
+    }
+    if (!pts.length) pts.push([E.W / 2, E.H / 2]);
+
+    var tones = [GOLD, WHITE, VIOLET, BLUE, GOLD];
+    var ps = [];
+    for (var j = 0; j < rows; j++) for (var i = 0; i < cols; i++) {
+      var tp = pts[(rnd() * pts.length) | 0];
+      var a = rnd() * Math.PI * 2, r = (0.55 + rnd() * 0.55) * Math.max(E.W, E.H) * 0.62;
+      ps.push({
+        sx: clamp(E.X + E.W / 2 + Math.cos(a) * r, 0, E.CW), sy: clamp(E.Y + E.H / 2 + Math.sin(a) * r * 0.7, 0, E.CH),
+        wx: E.X + tp[0] + (rnd() - 0.5) * step, wy: E.Y + tp[1] + (rnd() - 0.5) * step,
+        tx: E.X + i * cs, ty: E.Y + j * cs,
+        c0: tones[(rnd() * tones.length) | 0],
+        c1: colorAt(data, E.shot.width, E.shot.height, i * cs + cs / 2, j * cs + cs / 2),
+        d1: rnd() * 320,
+        d2: 1380 + clamp((i / cols) * 0.72 + rnd() * 0.28, 0, 1) * 640,
+        ph: rnd() * 6.28
+      });
+    }
+    var END = 1380 + 640 + 620;
+    return run(o, function (t) {
+      clear(E);
+      backdrop(E, '#0b0e15');
+      for (var n = 0; n < ps.length; n++) {
+        var p = ps[n];
+        var e1 = outCubic(prog(t, p.d1, 760));
+        if (e1 <= 0) continue;
+        var wob = t < p.d2 ? Math.sin(t / 140 + p.ph) * cs * 0.22 : 0;
+        var x = lerp(p.sx, p.wx, e1) + wob, y = lerp(p.sy, p.wy, e1) + Math.cos(t / 170 + p.ph) * wob;
+        var e2 = inOutCubic(prog(t, p.d2, 620)), s;
+        if (e2 > 0) {
+          x = lerp(x, p.tx, e2);
+          y = lerp(y, p.ty, e2);
+          s = lerp(cs * 0.5, cs + 0.6, e2);
+          g.fillStyle = rgb([lerp(p.c0[0], p.c1[0], e2), lerp(p.c0[1], p.c1[1], e2), lerp(p.c0[2], p.c1[2], e2)]);
+          g.globalAlpha = 1;
+        } else {
+          s = cs * 0.5;
+          g.fillStyle = rgb(p.c0);
+          g.globalAlpha = 0.35 + e1 * 0.65;
+        }
+        g.fillRect(x, y, s, s);
+      }
+      g.globalAlpha = 1;
+      fadeShot(E, prog(t, END - 260, 260));
+      return t < END;
+    });
+  }
+
+  /* ---------- Cold Mail: new mail flies in and opens ---------- */
+  function mail(o) {
+    var E = setup(o), g = E.g, d = E.dpr, rnd = rng(11);
+    var cols = E.W > 520 * d ? 12 : 8, rows = Math.round(cols * (E.H / E.W) * 1.25);
+    var tw = E.W / cols, th = E.H / rows;
+    var tiles = [];
+    for (var j = 0; j < rows; j++) for (var i = 0; i < cols; i++) {
+      var k = j * cols + i;
+      tiles.push({
+        i: i, j: j,
+        delay: k * (1050 / (cols * rows)) + rnd() * 70,
+        sx: E.CW + rnd() * 60 * d, sy: E.Y + rnd() * E.H, rot: (rnd() - 0.5) * 0.9,
+        bend: (rnd() - 0.5) * E.H * 0.5
+      });
+    }
+    var FLY = 520, OPEN = 170, FLIP = 230;
+    var END = tiles[tiles.length - 1].delay + FLY + OPEN + FLIP + 120;
+    function envelope(x, y, w, h, flap) {
+      g.fillStyle = '#e6ebf3';
+      g.fillRect(x, y, w, h);
+      g.strokeStyle = 'rgba(30, 40, 60, 0.35)';
+      g.lineWidth = Math.max(1, d * 0.8);
+      g.strokeRect(x, y, w, h);
+      g.beginPath();                                   // the folds
+      g.moveTo(x, y + h); g.lineTo(x + w / 2, y + h * 0.52); g.lineTo(x + w, y + h);
+      g.stroke();
+      g.fillStyle = '#cfd7e4';                         // the flap, folding open
+      g.beginPath();
+      g.moveTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w / 2, y + h * 0.55 * flap);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      if (flap > 0.3) {
+        g.fillStyle = '#fdb515';                       // a wax-gold seal
+        g.beginPath();
+        g.arc(x + w / 2, y + h * 0.5 * flap, Math.min(w, h) * 0.1, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    return run(o, function (t) {
+      clear(E);
+      backdrop(E, '#0b0e15');
+      var flying = [];
+      for (var n = 0; n < tiles.length; n++) {
+        var p = tiles[n], lt = t - p.delay;
+        if (lt <= 0) continue;
+        var x = E.X + p.i * tw, y = E.Y + p.j * th;
+        if (lt < FLY) { flying.push([p, lt / FLY, x, y]); continue; }
+        var o2 = lt - FLY;
+        if (o2 < OPEN) { envelope(x + 1, y + 1, tw - 2, th - 2, 1 - 2 * outCubic(o2 / OPEN)); continue; }
+        var f = clamp((o2 - OPEN) / FLIP, 0, 1), sx = Math.abs(Math.cos(f * Math.PI));
+        if (f < 0.5) envelope(x + (tw - tw * sx) / 2 + 1, y + 1, Math.max(1, tw * sx - 2), th - 2, -1);
+        else g.drawImage(E.shot, p.i * tw, p.j * th, tw, th, x + (tw - tw * sx) / 2, y, Math.max(1, tw * sx), th);
+      }
+      /* Envelopes in flight are drawn last, so they pass over the grid. */
+      for (var q = 0; q < flying.length; q++) {
+        var a = flying[q], pp = a[0], e = outCubic(a[1]);
+        var cx = (1 - e) * (1 - e) * pp.sx + 2 * (1 - e) * e * (a[2] + E.W * 0.3) + e * e * a[2];
+        var cy = (1 - e) * (1 - e) * pp.sy + 2 * (1 - e) * e * (a[3] + pp.bend) + e * e * a[3];
+        var sc = 0.55 + 0.45 * e;
+        g.save();
+        g.translate(cx + tw / 2, cy + th / 2);
+        g.rotate(pp.rot * (1 - e));
+        g.scale(sc, sc);
+        g.globalAlpha = clamp(a[1] * 4, 0, 1);
+        envelope(-tw / 2 + 1, -th / 2 + 1, tw - 2, th - 2, 0);
+        g.restore();
+      }
+      /* The unread count ticks up in the corner while mail arrives. */
+      var landed = 0;
+      for (var m = 0; m < tiles.length; m++) if (t - tiles[m].delay > FLY) landed++;
+      if (landed < tiles.length) {
+        var fs = 12 * d, label = landed + ' new';
+        g.font = '600 ' + fs + 'px ' + SANS;
+        var lw = g.measureText(label).width + fs * 1.4;
+        g.fillStyle = '#fdb515';
+        g.beginPath();
+        if (g.roundRect) g.roundRect(E.X + E.W - lw - 10 * d, E.Y + 10 * d, lw, fs * 1.9, fs); else g.rect(E.X + E.W - lw - 10 * d, E.Y + 10 * d, lw, fs * 1.9);
+        g.fill();
+        g.fillStyle = '#140f00';
+        g.textBaseline = 'middle';
+        g.fillText(label, E.X + E.W - lw - 10 * d + fs * 0.7, E.Y + 10 * d + fs * 0.97);
+      }
+      return t < END;
+    });
+  }
+
+  /* ---------- Animator: its code types itself, then the picture is drawn ---------- */
+  var ANIMATOR = [
+    '// Jellyfish bobbing in the deep sea',
+    'fn draw(shape_slider: Int) -> List(Path) {',
+    '  let reach = 120 + shape_slider * 2',
+    '  list.flatten([',
+    '    deep(0),',
+    '    jelly(Point(-230, -120), 95, 300, reach, 34, 0),',
+    '    jelly(Point(190, -230), 75, 190, reach * 4 / 5, 28, 10),',
+    '    jelly(Point(90, 170), 60, 330, reach * 3 / 5, 24, 20),',
+    '    bubbles(0),',
+    '  ])',
+    '}'
+  ];
+  function drawn(o) {
+    var E = setup(o), g = E.g, d = E.dpr, rnd = rng(5);
+    var n = totalChars(ANIMATOR);
+
+    /* Sketch lines: the strongest edges in the picture, traced in order. */
+    var cs = Math.max(2 * d, Math.round(E.W / 230));
+    var cols = Math.ceil(E.W / cs), rows = Math.ceil(E.H / cs);
+    var small = document.createElement('canvas');
+    small.width = cols; small.height = rows;
+    var sg = small.getContext('2d');
+    sg.drawImage(E.shot, 0, 0, cols, rows);
+    var sd = pixels(small), lum = new Float32Array(cols * rows);
+    for (var i = 0; i < cols * rows; i++) lum[i] = sd ? sd[i * 4] * 0.3 + sd[i * 4 + 1] * 0.59 + sd[i * 4 + 2] * 0.11 : 0;
+    var edges = [], mags = [];
+    for (var y = 1; y < rows - 1; y++) for (var x = 1; x < cols - 1; x++) {
+      var k = y * cols + x;
+      var gx = lum[k + 1 - cols] + 2 * lum[k + 1] + lum[k + 1 + cols] - lum[k - 1 - cols] - 2 * lum[k - 1] - lum[k - 1 + cols];
+      var gy = lum[k - 1 + cols] + 2 * lum[k + cols] + lum[k + 1 + cols] - lum[k - 1 - cols] - 2 * lum[k - cols] - lum[k + 1 - cols];
+      var mg = Math.sqrt(gx * gx + gy * gy);
+      mags.push(mg);
+      edges.push({ x: x, y: y, m: mg, c: sd ? [sd[k * 4], sd[k * 4 + 1], sd[k * 4 + 2]] : WHITE });
+    }
+    mags.sort(function (a, b) { return a - b; });
+    var cut = mags[Math.floor(mags.length * 0.84)] || 1;
+    edges = edges.filter(function (e) { return e.m >= cut; });
+    var cx = cols / 2, cy = rows / 2;
+    edges.forEach(function (e) {
+      var ang = (Math.atan2(e.y - cy, e.x - cx) + Math.PI) / (Math.PI * 2);
+      e.o = clamp(ang * 0.7 + rnd() * 0.3, 0, 1);
+      var lift = Math.max(e.c[0], e.c[1], e.c[2]) || 1;
+      var s = clamp(230 / lift, 1, 3.2);                  // brighten, like light on a dark canvas
+      e.c = [Math.min(255, e.c[0] * s), Math.min(255, e.c[1] * s), Math.min(255, e.c[2] * s)];
+    });
+    /* Colour blooms in from a few points, like paint on wet paper. */
+    var blooms = [];
+    for (var b = 0; b < 9; b++) blooms.push({ x: E.X + rnd() * E.W, y: E.Y + rnd() * E.H, at: 2050 + rnd() * 380 });
+
+    var TYPE = 1150, RUN = 1300, SKETCH = 1450, WASH = 2050, END = 3050;
+    var box = { x: E.X + E.W * 0.06, y: E.Y + E.H * 0.1, w: E.W * 0.88, h: E.H * 0.8 };
+    return run(o, function (t) {
+      clear(E);
+      backdrop(E, '#05070d');
+      var codeA = t < RUN ? 1 : 1 - prog(t, RUN, 450) * 0.82;
+      if (codeA > 0.02) {
+        g.save();
+        if (t > RUN) {
+          var sh = outCubic(prog(t, RUN, 450));
+          g.translate(box.x, box.y);
+          g.scale(1 - sh * 0.08, 1 - sh * 0.08);
+          g.translate(-box.x, -box.y);
+        }
+        editor(E, box, ANIMATOR, 'code', Math.floor(n * prog(t, 0, TYPE)), codeA, t < RUN + 200 && Math.floor(t / 260) % 2 === 0);
+        g.restore();
+      }
+      if (t > RUN - 120 && t < RUN + 520) {                 // ▶ Run
+        var ra = 1 - Math.abs(prog(t, RUN - 120, 640) * 2 - 1);
+        var fs = 12 * d;
+        g.globalAlpha = ra;
+        g.font = '600 ' + fs + 'px ' + SANS;
+        var rw = g.measureText('▶  Run').width + fs * 1.6;
+        g.fillStyle = '#2bc48a';
+        g.beginPath();
+        if (g.roundRect) g.roundRect(box.x + box.w - rw - 10 * d, box.y + 10 * d, rw, fs * 2, fs); else g.rect(box.x + box.w - rw - 10 * d, box.y + 10 * d, rw, fs * 2);
+        g.fill();
+        g.fillStyle = '#03140d';
+        g.textBaseline = 'middle';
+        g.fillText('▶  Run', box.x + box.w - rw - 10 * d + fs * 0.8, box.y + 10 * d + fs);
+        g.globalAlpha = 1;
+      }
+      if (t > SKETCH) {
+        var drawnTo = prog(t, SKETCH, 720), fade = 1 - prog(t, WASH + 300, 600);
+        g.globalAlpha = fade;
+        for (var q = 0; q < edges.length; q++) {
+          var e = edges[q];
+          if (e.o > drawnTo) continue;
+          var hot = clamp((drawnTo - e.o) * 12, 0, 1);    // the pen tip glows gold
+          g.fillStyle = hot < 1 ? rgb([lerp(253, e.c[0], hot), lerp(181, e.c[1], hot), lerp(21, e.c[2], hot)]) : rgb(e.c);
+          g.fillRect(E.X + e.x * cs, E.Y + e.y * cs, cs * 0.9, cs * 0.9);
+        }
+        g.globalAlpha = 1;
+      }
+      if (t > WASH) {
+        g.save();
+        g.beginPath();
+        var R = Math.hypot(E.W, E.H);
+        blooms.forEach(function (bl) {
+          var r = outCubic(prog(t, bl.at, 700)) * R * 0.55;
+          if (r > 0) { g.moveTo(bl.x + r, bl.y); g.arc(bl.x, bl.y, r, 0, Math.PI * 2); }
+        });
+        g.clip();
+        g.drawImage(E.shot, E.X, E.Y);
+        g.restore();
+      }
+      fadeShot(E, prog(t, END - 220, 220));
+      return t < END;
+    });
+  }
+
+  /* ---------- MonkeyNotes: the HTML is typed while the page builds ---------- */
+  var MONKEY = [
+    '<header>monkey<b>notes</b></header>',
+    '<aside class="lectures">',
+    '<h1>Why caches exist</h1>',
+    '<div class="stats">wpm acc pace</div>',
+    '<progress class="pace">',
+    '<p class="type">Main memory is…</p>',
+    '<footer>pace caret · live</footer>'
+  ];
+  /* Where each line's element sits in the screenshot (fractions of it). */
+  var MONKEY_BLOCKS = [
+    [0, 0, 1, 0.095], [0, 0.095, 0.275, 0.31], [0.28, 0.095, 1, 0.2], [0.28, 0.2, 1, 0.31],
+    [0.28, 0.31, 1, 0.345], [0.28, 0.345, 1, 0.66], [0, 0.88, 1, 1]
+  ];
+  function built(o) {
+    var E = setup(o), g = E.g, d = E.dpr;
+    var n = totalChars(MONKEY), TYPE = 1900;
+    var ends = [], acc = 0;
+    MONKEY.forEach(function (l) { acc += l.length + 1; ends.push(TYPE * acc / n); });
+    var BG = TYPE + 150, OUT = TYPE + 250, END = TYPE + 900;
+    var box = { x: E.X + E.W * 0.035, y: E.Y + E.H * 0.42, w: E.W * 0.5, h: E.H * 0.52 };
+    return run(o, function (t) {
+      clear(E);
+      backdrop(E, '#14171f');
+      /* the page's own background arrives once the markup is done */
+      if (t > BG) { g.globalAlpha = prog(t, BG, 400) * 0.999; g.drawImage(E.shot, E.X, E.Y); g.globalAlpha = 1; }
+      MONKEY_BLOCKS.forEach(function (bk, i) {
+        var at = ends[i], lt = t - at;
+        if (lt < -160) return;
+        var x = E.X + bk[0] * E.W, y = E.Y + bk[1] * E.H, w = (bk[2] - bk[0]) * E.W, h = (bk[3] - bk[1]) * E.H;
+        var grow = outBack(prog(lt, -160, 300));
+        var gw = w * clamp(grow, 0, 1.04), gh = h;
+        g.strokeStyle = 'rgba(253, 181, 21, ' + (0.9 * (1 - prog(lt, 300, 500))) + ')';
+        g.setLineDash([5 * d, 4 * d]);
+        g.lineWidth = 1.2 * d;
+        g.strokeRect(x + 1, y + 1, Math.max(0, gw - 2), gh - 2);
+        g.setLineDash([]);
+        var fill = prog(lt, 60, 340);
+        if (fill > 0) {
+          g.globalAlpha = fill;
+          g.drawImage(E.shot, bk[0] * E.W, bk[1] * E.H, w, h, x, y, w, h);
+          g.globalAlpha = 1;
+        }
+        if (lt > -160 && lt < 380) {                       // the element's tag, design-tool style
+          var tag = MONKEY[i].match(/<([a-z0-9]+)/)[1], fs = 10 * d;
+          g.font = '600 ' + fs + 'px ' + MONO;
+          var lw = g.measureText(tag).width + fs;
+          g.globalAlpha = 1 - prog(lt, 200, 180);
+          g.fillStyle = '#fdb515';
+          g.fillRect(x, Math.max(E.Y, y - fs * 1.6), lw, fs * 1.6);
+          g.fillStyle = '#140f00';
+          g.textBaseline = 'middle';
+          g.fillText(tag, x + fs / 2, Math.max(E.Y, y - fs * 1.6) + fs * 0.8);
+          g.globalAlpha = 1;
+        }
+      });
+      var out = inOutCubic(prog(t, OUT, 520));
+      if (out < 1) {
+        g.save();
+        g.translate(0, out * E.H * 0.25);
+        editor(E, box, MONKEY, 'html', Math.floor(n * prog(t, 0, TYPE)), 1 - out, Math.floor(t / 260) % 2 === 0);
+        g.restore();
+      }
+      return t < END;
+    });
+  }
+
+  /* ---------- FIC: the stock chart draws in, then the market rallies ---------- */
+  function market(o) {
+    var E = setup(o), g = E.g, d = E.dpr, rnd = rng(3);
+    var N = 46, pts = [], v = 0.18;
+    for (var i = 0; i <= N; i++) {
+      v += (rnd() - 0.38) * 0.09;                          // a walk that drifts up
+      v = clamp(v, 0.05, 0.62 + i / N * 0.3);
+      pts.push(v);
+    }
+    pts[N] = Math.max(pts[N], 0.86);
+    var DRAW = 1350, RALLY = DRAW + 150, END = DRAW + 1000;
+    var base = 182.4;
+    function py(val, rise) { return E.Y + E.H * (0.92 - val * 0.8) * (1 - rise); }
+    return run(o, function (t) {
+      clear(E);
+      g.save();
+      g.beginPath();
+      g.rect(E.X, E.Y, E.W, E.H);
+      g.clip();
+      var more = marketFrame(t);
+      g.restore();
+      return more;
+    });
+    function marketFrame(t) {
+      backdrop(E, '#070b12');
+      var head = prog(t, 0, DRAW) * N, rise = inOutCubic(prog(t, RALLY, 650));
+      var hi = Math.floor(head), fr = head - hi;
+      /* grid */
+      g.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+      g.lineWidth = d;
+      for (var r = 1; r < 5; r++) { g.beginPath(); g.moveTo(E.X, E.Y + E.H * r / 5); g.lineTo(E.X + E.W, E.Y + E.H * r / 5); g.stroke(); }
+      for (var c = 1; c < 8; c++) { g.beginPath(); g.moveTo(E.X + E.W * c / 8, E.Y); g.lineTo(E.X + E.W * c / 8, E.Y + E.H); g.stroke(); }
+      function xAt(k) { return E.X + E.W * k / N; }
+      var path = [];
+      for (var k = 0; k <= hi && k <= N; k++) path.push([xAt(k), py(pts[k], rise)]);
+      if (hi < N) path.push([xAt(hi + fr), py(lerp(pts[hi], pts[hi + 1], fr), rise)]);
+      /* the screenshot fills in under the line */
+      g.save();
+      g.beginPath();
+      g.moveTo(E.X, E.Y + E.H);
+      path.forEach(function (p) { g.lineTo(p[0], p[1]); });
+      g.lineTo(path[path.length - 1][0], E.Y + E.H);
+      g.closePath();
+      g.clip();
+      g.globalAlpha = 0.55 + rise * 0.45;
+      g.drawImage(E.shot, E.X, E.Y);
+      g.globalAlpha = 1;
+      var grad = g.createLinearGradient(0, E.Y, 0, E.Y + E.H);
+      grad.addColorStop(0, 'rgba(43, 196, 138, ' + (0.28 * (1 - rise)) + ')');
+      grad.addColorStop(1, 'rgba(43, 196, 138, 0)');
+      g.fillStyle = grad;
+      g.fillRect(E.X, E.Y, E.W, E.H);
+      g.restore();
+      if (rise >= 1) { fadeShot(E, 1); return t < END; }
+      /* candles */
+      var cw = E.W / N * 0.5;
+      for (var q = 1; q <= hi && q <= N; q++) {
+        var up = pts[q] >= pts[q - 1];
+        var y0 = py(pts[q - 1], rise), y1 = py(pts[q], rise);
+        g.globalAlpha = 0.85 * (1 - rise);
+        g.fillStyle = up ? '#2bc48a' : '#f05a5a';
+        g.fillRect(xAt(q) - cw / 2, Math.min(y0, y1), cw, Math.max(1.5 * d, Math.abs(y1 - y0)));
+        g.fillRect(xAt(q) - d / 2, Math.min(y0, y1) - 4 * d, d, Math.abs(y1 - y0) + 8 * d);
+      }
+      g.globalAlpha = 1 - rise;
+      /* the line, with a glowing head and its price */
+      g.strokeStyle = '#2bc48a';
+      g.lineWidth = 2.4 * d;
+      g.lineJoin = 'round';
+      g.beginPath();
+      path.forEach(function (p, m) { if (m) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
+      g.stroke();
+      var hd = path[path.length - 1];
+      g.fillStyle = 'rgba(43, 196, 138, 0.25)';
+      g.beginPath(); g.arc(hd[0], hd[1], 9 * d, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#eafff5';
+      g.beginPath(); g.arc(hd[0], hd[1], 3.5 * d, 0, Math.PI * 2); g.fill();
+      var val = lerp(pts[Math.min(hi, N)], pts[Math.min(hi + 1, N)], fr);
+      var price = (base * (1 + val * 0.9)).toFixed(2), pct = ((val - pts[0]) * 90).toFixed(1);
+      var fs = 11 * d, label = '$' + price + '  ▲ ' + pct + '%';
+      g.font = '600 ' + fs + 'px ' + MONO;
+      var lw = g.measureText(label).width + fs * 1.2;
+      var lx = clamp(hd[0] - lw - 12 * d, E.X + 4 * d, E.X + E.W - lw - 4 * d), ly = clamp(hd[1] - fs * 2.6, E.Y + 4 * d, E.Y + E.H - fs * 2);
+      g.fillStyle = 'rgba(7, 11, 18, 0.9)';
+      g.fillRect(lx, ly, lw, fs * 1.9);
+      g.strokeStyle = 'rgba(43, 196, 138, 0.6)';
+      g.lineWidth = d;
+      g.strokeRect(lx, ly, lw, fs * 1.9);
+      g.fillStyle = '#7ee0a8';
+      g.textBaseline = 'middle';
+      g.fillText(label, lx + fs * 0.6, ly + fs * 0.95);
+      /* ticker tape along the bottom */
+      var tape = 'CHSFIC  ▲ 2.4%   AAPL ▲ 1.1%   NVDA ▲ 3.8%   MSFT ▼ 0.4%   TSLA ▲ 5.2%   SPY ▲ 0.9%   ';
+      g.font = '600 ' + (10 * d) + 'px ' + MONO;
+      g.fillStyle = 'rgba(0, 0, 0, 0.6)';
+      g.fillRect(E.X, E.Y + E.H - 18 * d, E.W, 18 * d);
+      g.fillStyle = '#7ee0a8';
+      var off = -(t * 0.09 * d) % g.measureText(tape).width;
+      g.fillText(tape + tape + tape, E.X + off, E.Y + E.H - 9 * d);
+      g.globalAlpha = 1;
+      return true;
+    }
+  }
+
+  /* ---------- Eco Clean: water, wiped clean by a moving cursor ---------- */
+  function Water(E, w, h) {
+    this.w = w; this.h = h;
+    this.a = new Float32Array(w * h);
+    this.b = new Float32Array(w * h);
+    this.out = document.createElement('canvas');
+    this.out.width = w; this.out.height = h;
+    this.og = this.out.getContext('2d');
+    this.img = this.og.createImageData(w, h);
+    var s = document.createElement('canvas');
+    s.width = w; s.height = h;
+    s.getContext('2d').drawImage(E.shot, 0, 0, w, h);
+    this.src = pixels(s) || new Uint8ClampedArray(w * h * 4);
+    this.clean = new Float32Array(w * h);
+  }
+  Water.prototype.drop = function (x, y, r, power) {
+    var w = this.w, h = this.h;
+    for (var j = -r; j <= r; j++) for (var i = -r; i <= r; i++) {
+      var X = (x + i) | 0, Y = (y + j) | 0;
+      if (X < 1 || Y < 1 || X >= w - 1 || Y >= h - 1 || i * i + j * j > r * r) continue;
+      this.a[Y * w + X] -= power * (1 - (i * i + j * j) / (r * r + 1));
+    }
+  };
+  Water.prototype.wipe = function (x, y, r) {
+    var w = this.w, h = this.h;
+    for (var j = -r; j <= r; j++) for (var i = -r; i <= r; i++) {
+      var X = (x + i) | 0, Y = (y + j) | 0;
+      if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+      var q = 1 - Math.sqrt(i * i + j * j) / r;
+      if (q > 0) this.clean[Y * w + X] = Math.min(1, this.clean[Y * w + X] + q * 0.9);
+    }
+  };
+  Water.prototype.step = function (damp) {
+    var w = this.w, h = this.h, a = this.a, b = this.b, energy = 0;
+    for (var y = 1; y < h - 1; y++) for (var x = 1; x < w - 1; x++) {
+      var i = y * w + x;
+      var v = ((a[i - 1] + a[i + 1] + a[i - w] + a[i + w]) / 2 - b[i]) * damp;
+      b[i] = v;
+      energy += v < 0 ? -v : v;
+    }
+    this.a = b; this.b = a;
+    return energy / (w * h);
+  };
+  /* Renders the water: light bends through the ripples, and anything not
+     yet wiped stays murky. */
+  Water.prototype.render = function (cleanAll) {
+    var w = this.w, h = this.h, a = this.a, src = this.src, out = this.img.data, cl = this.clean;
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var i = y * w + x;
+      var dx = x > 0 && x < w - 1 ? a[i - 1] - a[i + 1] : 0;
+      var dy = y > 0 && y < h - 1 ? a[i - w] - a[i + w] : 0;
+      var sx = clamp((x + dx * 0.9) | 0, 0, w - 1), sy = clamp((y + dy * 0.9) | 0, 0, h - 1);
+      var s = (sy * w + sx) * 4, o = i * 4;
+      var c = Math.max(cleanAll, cl[i]), m = 1 - c;
+      var shine = (dx - dy) * 0.9;
+      var r = src[s], g = src[s + 1], bl = src[s + 2];
+      var gray = (r + g + bl) / 3;
+      out[o] = clamp(lerp(r, gray * 0.35 + 30, m * 0.75) + shine, 0, 255);
+      out[o + 1] = clamp(lerp(g, gray * 0.45 + 70, m * 0.75) + shine, 0, 255);
+      out[o + 2] = clamp(lerp(bl, gray * 0.5 + 110, m * 0.75) + shine * 1.2, 0, 255);
+      out[o + 3] = 255;
+    }
+    this.og.putImageData(this.img, 0, 0);
+  };
+  function cursorGlyph(g, x, y, d, label) {
+    g.save();
+    g.translate(x, y);
+    g.scale(d, d);
+    g.fillStyle = '#2bc48a';
+    g.strokeStyle = '#fff';
+    g.lineWidth = 1.4;
+    g.lineJoin = 'round';
+    g.beginPath();
+    g.moveTo(0, 0); g.lineTo(0, 16); g.lineTo(4.4, 12); g.lineTo(7.4, 18.2); g.lineTo(10.2, 16.8); g.lineTo(7.2, 10.8); g.lineTo(13.2, 10.8);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.font = '600 11px ' + SANS;
+    var w = g.measureText(label).width + 12;
+    g.fillStyle = '#2bc48a';
+    g.beginPath();
+    if (g.roundRect) g.roundRect(12, 18, w, 19, 9.5); else g.rect(12, 18, w, 19);
+    g.fill();
+    g.fillStyle = '#03140d';
+    g.textBaseline = 'middle';
+    g.fillText(label, 18, 28);
+    g.restore();
+  }
+  function water(o) {
+    var E = setup(o), g = E.g, d = E.dpr;
+    var w = Math.min(300, Math.round(E.W / d / 2.2)), h = Math.round(w * E.H / E.W);
+    var W = new Water(E, w, h);
+    var r = Math.round(w * 0.13);
+    /* The cursor sweeps back and forth down the screen, like a squeegee. */
+    function path(u) {
+      var rowsN = 3.2, y = 0.12 + u * 0.8, x = 0.5 - Math.cos(u * Math.PI * rowsN) * 0.44;
+      return [x, y + Math.sin(u * 23) * 0.02];
+    }
+    var SWEEP = 1900, END = SWEEP + 900, lastP = null;
+    return run(o, function (t) {
+      clear(E);
+      var u = prog(t, 120, SWEEP), p = path(inOutCubic(u) * 0.999);
+      var px = p[0] * w, py = p[1] * h;
+      if (u > 0 && u < 1) {
+        var steps = lastP ? Math.ceil(Math.hypot(px - lastP[0], py - lastP[1]) / 2) : 1;
+        for (var s = 1; s <= steps; s++) {
+          var ix = lastP ? lerp(lastP[0], px, s / steps) : px, iy = lastP ? lerp(lastP[1], py, s / steps) : py;
+          W.wipe(ix, iy, r);
+          if (s === steps) W.drop(ix, iy, 3, 34);
+        }
+        lastP = [px, py];
+      }
+      if (t < 200) W.drop(w * 0.06, h * 0.12, 4, 50);
+      W.step(0.965);
+      W.render(prog(t, SWEEP, 500));
+      g.imageSmoothingEnabled = true;
+      g.drawImage(W.out, E.X, E.Y, E.W, E.H);
+      if (u > 0 && u < 1) cursorGlyph(g, E.X + px / w * E.W, E.Y + py / h * E.H, d, 'eco clean');
+      /* a few sparkles where it's already clean */
+      var sp = prog(t, SWEEP + 100, 700);
+      if (sp > 0 && sp < 1) {
+        for (var k = 0; k < 7; k++) {
+          var sx = E.X + E.W * ((k * 0.37 + 0.11) % 1), sy = E.Y + E.H * ((k * 0.53 + 0.2) % 1);
+          var tw = Math.sin((sp * 1.4 - k * 0.09) * Math.PI);
+          if (tw <= 0) continue;
+          var R = 7 * d * tw;
+          g.fillStyle = 'rgba(255, 255, 255, ' + (0.85 * tw) + ')';
+          g.beginPath();
+          g.moveTo(sx, sy - R); g.lineTo(sx + R * 0.2, sy - R * 0.2); g.lineTo(sx + R, sy); g.lineTo(sx + R * 0.2, sy + R * 0.2);
+          g.lineTo(sx, sy + R); g.lineTo(sx - R * 0.2, sy + R * 0.2); g.lineTo(sx - R, sy); g.lineTo(sx - R * 0.2, sy - R * 0.2);
+          g.closePath();
+          g.fill();
+        }
+      }
+      fadeShot(E, prog(t, END - 200, 200));
+      return t < END;
+    });
+  }
+
+  /* After the entrance: the clean screen ripples under the visitor's pointer.
+     Stops by itself once the water is still. */
+  function ripples(o) {
+    var E = setup(o), g = E.g;
+    var w = Math.min(300, Math.round(E.W / E.dpr / 2.2)), h = Math.round(w * E.H / E.W);
+    var W = new Water(E, w, h), raf = 0, idle = 0, stopped = false, last = null;
+    function frame() {
+      raf = 0;
+      if (stopped) return;
+      var e = W.step(0.97);
+      W.render(1);
+      clear(E);
+      g.drawImage(W.out, E.X, E.Y, E.W, E.H);
+      idle = e < 0.02 ? idle + 1 : 0;
+      if (idle > 20) { stop(); return; }
+      raf = requestAnimationFrame(frame);
+    }
+    function stop() {
+      if (stopped) return;
+      stopped = true;
+      if (raf) cancelAnimationFrame(raf);
+      clear(E);
+      if (o.done) o.done();
+    }
+    return {
+      poke: function (fx, fy) {
+        if (stopped) return;
+        var x = fx * w, y = fy * h;
+        if (last) {
+          var steps = Math.ceil(Math.hypot(x - last[0], y - last[1]) / 3);
+          for (var s = 1; s <= steps; s++) W.drop(lerp(last[0], x, s / steps), lerp(last[1], y, s / steps), 2, 16);
+        } else W.drop(x, y, 3, 30);
+        last = [x, y];
+        idle = 0;
+        if (!raf) raf = requestAnimationFrame(frame);
+      },
+      lift: function () { last = null; },
+      stop: stop,
+      alive: function () { return !stopped; }
+    };
+  }
+
+  var KINDS = { particles: particles, mail: mail, drawn: drawn, built: built, market: market, water: water };
+  window.Entrances = {
+    play: function (name, o) { return (KINDS[name] || particles)(o); },
+    ripples: ripples,
+    has: function (name) { return !!KINDS[name]; }
+  };
+})();

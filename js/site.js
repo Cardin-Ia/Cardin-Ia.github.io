@@ -777,7 +777,7 @@
   })();
 
   /* ---------- marquee selection, like a design tool ---------- */
-  var BARE = 'body, main, .section, .hero, .container, .projects, .proj, .proj__media, .projects__foot, .lead-grid, .awards, .edu-grid, .split, ' +
+  var BARE = 'body, main, .section, .hero, .container, .carousel, .carousel__panels, .carousel__bar, .projects__foot, .lead-grid, .awards, .edu-grid, .split, ' +
     '.about__grid, .section__head, .contact__inner, .stats, .timeline, .footer';
   var selLayer = null, mqEl = null, mqSize = null;
   var mqPending = false, mqOn = false, mqStart = null, mqPoint = null;
