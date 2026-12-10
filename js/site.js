@@ -232,6 +232,7 @@
     return function () {
       var el = document.getElementById(id);
       if (!el) return;
+      if (window.Rift) { window.Rift.jump(el); return; }   /* far jumps go by pixel wipe */
       el.scrollIntoView({ behavior: smooth(), block: 'start' });
       if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
       el.focus({ preventScroll: true });
@@ -430,8 +431,8 @@
   });
 
   /* ---------- pointer effects (mouse only) ---------- */
-  var mx = -999, my = -999, hasMouse = false, lastTarget = null, mouseRaf = 0;
-  var SPOT = '.project, .lead-card, .role, .award, .edu';
+  var mx = -999, my = -999, hasMouse = false, lastTarget = null, mouseRaf = 0, lastScene = null;
+  var SPOT = '.lead-card, .role, .award, .edu';
 
   var you = null, youLabel = '', crewBusy = false;
   if (finePointer.matches) {
@@ -466,6 +467,20 @@
       var r = card.getBoundingClientRect();
       card.style.setProperty('--x', Math.round(mx - r.left) + 'px');
       card.style.setProperty('--y', Math.round(my - r.top) + 'px');
+      /* and leans toward the pointer */
+      card.style.setProperty('--px', clamp((mx - r.left) / r.width - 0.5, -0.5, 0.5).toFixed(3));
+      card.style.setProperty('--py', clamp((my - r.top) / r.height - 0.5, -0.5, 0.5).toFixed(3));
+    }
+    /* The Campanile's layers part as the pointer crosses it. */
+    var scene = lastTarget && lastTarget.closest ? lastTarget.closest('.campanile') : null;
+    if (scene !== lastScene) {
+      if (lastScene) { lastScene.style.removeProperty('--cpx'); lastScene.style.removeProperty('--cpy'); }
+      lastScene = scene;
+    }
+    if (scene && !reducedMotion.matches && !scene.classList.contains('is-scrubbing')) {
+      var sr = scene.getBoundingClientRect();
+      scene.style.setProperty('--cpx', clamp((mx - sr.left) / sr.width - 0.5, -0.5, 0.5).toFixed(3));
+      scene.style.setProperty('--cpy', clamp((my - sr.top) / sr.height - 0.5, -0.5, 0.5).toFixed(3));
     }
     updateYou();
   }
@@ -524,8 +539,150 @@
     });
   }
 
+  /* ---------- the portrait's orbit ----------
+     A ring of tools circles the photo in 3D. The far half of the ring passes
+     under the photo and the near half over it, chips grow as they come
+     closer, and the pointer tips the plane of the ring. */
+  (function () {
+    var orbit = $('[data-orbit]');
+    var box = orbit && orbit.parentElement;
+    var photo = box && $('.hero__photo', box);
+    if (!photo) return;
+    var items = $$('.orbit__item', orbit);
+    var back = $('.orbit__ring--back path', orbit);
+    var front = $('.orbit__ring--front path', orbit);
+    var n = items.length, TAU = Math.PI * 2, LAP = 38000;
+    var W = 0, H = 0, D = 0, R = 0, cx = 0, cy = 0, sizes = [];
+    var spin = 0.25, rate = 1, rateGoal = 1;
+    var inc = 15, roll = -9, incGoal = 15, rollGoal = -9;
+    var introAt = -1, onScreen = true, raf = 0, last = 0, ringKey = '';
+
+    function measure() {
+      W = box.clientWidth;
+      H = box.clientHeight;
+      D = photo.offsetWidth;
+      sizes = items.map(function (el) { return [el.offsetWidth, el.offsetHeight]; });
+      var half = Math.max.apply(null, sizes.map(function (s) { return s[0]; })) / 2;
+      var r = box.getBoundingClientRect();
+      var room = Math.min(r.left, root.clientWidth - r.right);   // space left before the screen edge
+      R = Math.max(D / 2 + 6, Math.min(D / 2 + half + 8, W / 2 + room - half - 4));
+      cx = W / 2;
+      cy = H / 2 + D * 0.08;                                     // a little low, so chips pass under the chin
+      ringKey = '';
+    }
+
+    /* A point on the ring: it lies flat, seen from a little above (inc), then
+       rolled (roll). near > 0 means in front of the photo. */
+    function at(theta, radius) {
+      var a = inc * Math.PI / 180, f = roll * Math.PI / 180;
+      var z = radius * Math.sin(theta);
+      var depth = z * Math.cos(a);
+      var s = 1 / (1 - depth / (radius * 5.5));
+      var x = radius * Math.cos(theta) * s, y = z * Math.sin(a) * s;
+      return { x: cx + x * Math.cos(f) - y * Math.sin(f), y: cy + x * Math.sin(f) + y * Math.cos(f), s: s, near: depth / radius };
+    }
+    function arc(from, to, radius) {
+      var d = '';
+      for (var i = 0; i <= 48; i++) {
+        var p = at(from + (to - from) * i / 48, radius);
+        d += (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1);
+      }
+      return d;
+    }
+    function backOut(t) { var c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }
+
+    function draw(now) {
+      var t = introAt < 0 ? 0 : reducedMotion.matches ? 1 : clamp((now - introAt) / 1500, 0, 1);
+      var e = 1 - Math.pow(1 - t, 3);
+      var radius = R * (0.7 + 0.3 * e);                        // the ring opens out from the photo
+      var key = inc.toFixed(2) + '|' + roll.toFixed(2) + '|' + radius.toFixed(1);
+      if (key !== ringKey) {
+        ringKey = key;
+        front.setAttribute('d', arc(0, Math.PI, radius));
+        back.setAttribute('d', arc(Math.PI, TAU, radius));
+      }
+      orbit.style.setProperty('--ring', e.toFixed(3));
+      for (var i = 0; i < n; i++) {
+        var p = at(spin + i * TAU / n, radius);
+        var ti = clamp((t - i * 0.07) / 0.5, 0, 1);              // chips pop on one after another
+        var el = items[i], near = p.near > 0;
+        var scale = p.s * (ti < 1 ? Math.max(0, backOut(ti)) : 1);
+        el.style.transform = 'translate3d(' + (p.x - sizes[i][0] / 2).toFixed(1) + 'px,' + (p.y - sizes[i][1] / 2).toFixed(1) + 'px,0) scale(' + scale.toFixed(3) + ')';
+        /* A chip that slips behind the photo fades out first rather than
+           showing a sliver; on narrow screens one can also cross the photo's
+           edge on its way round, so it fades back in as it comes forward. */
+        var w2 = sizes[i][0] / 2, h2 = sizes[i][1] / 2;
+        var nx = clamp(cx, p.x - w2, p.x + w2) - cx, ny = clamp(H / 2, p.y - h2, p.y + h2) - H / 2;
+        var cover = clamp((D / 2 + 14 - Math.sqrt(nx * nx + ny * ny)) / 18, 0, 1);
+        var seen = near ? 1 - cover * (1 - clamp(p.near / 0.35, 0, 1)) : 1 - cover;
+        el.style.opacity = ((0.4 + 0.6 * (p.near + 1) / 2) * seen * clamp(ti * 1.8, 0, 1)).toFixed(3);
+        if (el._near !== near) { el._near = near; el.classList.toggle('is-near', near); }
+      }
+      return t;
+    }
+
+    function frame(now) {
+      raf = 0;
+      var dt = last ? Math.min(now - last, 64) : 16;
+      last = now;
+      var k = 1 - Math.exp(-dt / 280);
+      inc += (incGoal - inc) * k;
+      roll += (rollGoal - roll) * k;
+      rate += (rateGoal - rate) * (1 - Math.exp(-dt / 500));
+      var t = introAt < 0 ? 1 : clamp((now - introAt) / 1500, 0, 1);
+      spin += TAU / LAP * dt * rate * (1 + 9 * Math.pow(1 - t, 3));  // flung in fast, then cruising
+      draw(now);
+      kick();
+    }
+    function kick() {
+      if (raf || introAt < 0 || reducedMotion.matches || !onScreen || document.hidden) { last = 0; return; }
+      raf = requestAnimationFrame(frame);
+    }
+    function start() {
+      introAt = performance.now();
+      if (reducedMotion.matches) draw(introAt);
+      kick();
+    }
+
+    measure();
+    draw(0);
+    var c = crew();
+    if (!(c && c.isActive()) || photo.classList.contains('is-built')) start();
+    photo.addEventListener('crew:built', function (e) { if (e.target === photo) start(); });
+    /* A replay of the build takes the photo down again: the ring goes with it. */
+    if (window.MutationObserver) {
+      new MutationObserver(function () {
+        if (!photo.classList.contains('is-built') && c && c.isActive()) { introAt = -1; draw(0); }
+      }).observe(photo, { attributes: true, attributeFilter: ['class'] });
+    }
+
+    if (window.ResizeObserver) new ResizeObserver(function () { measure(); draw(performance.now()); }).observe(box);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { measure(); draw(performance.now()); });
+    if (window.IntersectionObserver) {
+      new IntersectionObserver(function (entries) {
+        onScreen = entries[entries.length - 1].isIntersecting;
+        kick();
+      }).observe(box);
+    }
+    document.addEventListener('visibilitychange', kick);
+    if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', function () { draw(performance.now()); kick(); });
+
+    var hero = box.closest('.hero') || box;
+    hero.addEventListener('pointermove', function (e) {
+      if (e.pointerType !== 'mouse') return;
+      var r = box.getBoundingClientRect();
+      var px = clamp((e.clientX - (r.left + r.width / 2)) / (window.innerWidth / 2), -1, 1);
+      var py = clamp((e.clientY - (r.top + r.height / 2)) / (window.innerHeight / 2), -1, 1);
+      incGoal = 15 + py * 9;
+      rollGoal = -9 + px * 7;
+    });
+    hero.addEventListener('pointerleave', function () { incGoal = 15; rollGoal = -9; });
+    photo.addEventListener('pointerenter', function () { rateGoal = 0.25; });
+    photo.addEventListener('pointerleave', function () { rateGoal = 1; });
+  })();
+
   /* ---------- marquee selection, like a design tool ---------- */
-  var BARE = 'body, main, .section, .hero, .container, .bento, .lead-grid, .awards, .edu-grid, .split, ' +
+  var BARE = 'body, main, .section, .hero, .container, .showcase, .showcase__foot, .lead-grid, .awards, .edu-grid, .split, ' +
     '.about__grid, .section__head, .contact__inner, .stats, .timeline, .footer';
   var selLayer = null, mqEl = null, mqSize = null;
   var mqPending = false, mqOn = false, mqStart = null, mqPoint = null;
@@ -751,60 +908,6 @@
     }, { threshold: threshold || 0.3 });
     io.observe(el);
   }
-
-  /* ---------- the Animator card plays its drawings ---------- */
-  $$('[data-cycle]').forEach(function (view) {
-    var imgs = $$('img', view);
-    if (imgs.length < 2) return;
-    var card = view.closest('.project') || view;
-    var at = 0, timer = 0, loaded = false, inView = false, hover = false;
-
-    function load() {
-      if (loaded) return;
-      loaded = true;
-      imgs.forEach(function (img) {
-        var src = img.getAttribute('data-src');
-        if (src) { img.src = src; img.removeAttribute('data-src'); }
-      });
-    }
-    function step() {
-      for (var n = 1; n < imgs.length; n++) {
-        var next = (at + n) % imgs.length;
-        var img = imgs[next];
-        if (img.complete && img.naturalWidth) {
-          imgs[at].classList.remove('is-on');
-          img.classList.add('is-on');
-          at = next;
-          return;
-        }
-      }
-    }
-    function sync() {
-      var run = !document.hidden && (hover || (inView && !reducedMotion.matches));
-      if (run && !timer) {
-        load();
-        timer = setInterval(step, 2600);
-      } else if (!run && timer) {
-        clearInterval(timer);
-        timer = 0;
-      }
-    }
-    card.addEventListener('pointerenter', function (e) {
-      if (e.pointerType !== 'mouse') return;
-      hover = true;
-      load();
-      sync();
-      step();
-    });
-    card.addEventListener('pointerleave', function () { hover = false; sync(); });
-    document.addEventListener('visibilitychange', sync);
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (entries) {
-        inView = entries[0].isIntersecting;
-        sync();
-      }, { threshold: 0.35 }).observe(view);
-    }
-  });
 
   /* ---------- start ---------- */
   function start() {
