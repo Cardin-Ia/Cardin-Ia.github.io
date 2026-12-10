@@ -622,6 +622,30 @@ kbd {
 .cpanel > .project__stats { grid-row: 1 / span 1; }
 .cpanel > .project__points { grid-row: 2; }
 .cpanel > .tags { grid-row: 3; }
+.cpanel > .case { grid-column: 1 / -1; grid-row: 4; }
+.case { border-top: 1px dashed var(--line-2); margin-top: 6px; padding-top: 18px; }
+.case__toggle {
+  display: inline-flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; user-select: none;
+  font: 500 12px/1 var(--f-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold);
+  padding: 9px 14px; border: 1px solid var(--line-2); border-radius: 999px; transition: background 0.2s, border-color 0.2s;
+}
+.case__toggle::-webkit-details-marker { display: none; }
+.case__toggle:hover { background: rgba(253, 181, 21, 0.08); border-color: rgba(253, 181, 21, 0.4); }
+.case__toggle .icon { width: 14px; height: 14px; transition: transform 0.3s var(--ease); }
+.case[open] .case__toggle .icon { transform: rotate(90deg); }
+.case__body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+.case[open] .case__part { animation: case-in 0.5s var(--ease) both; }
+.case[open] .case__part:nth-child(2) { animation-delay: 60ms; }
+.case[open] .case__part:nth-child(3) { animation-delay: 120ms; }
+.case[open] .case__part:nth-child(4) { animation-delay: 180ms; }
+@keyframes case-in { from { opacity: 0; transform: translateY(10px); } }
+.case__part { padding: 18px 20px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255, 255, 255, 0.02); }
+.case__part h4 { margin: 0 0 8px; font: 500 11.5px/1.2 var(--f-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+.case__part p { margin: 0; color: var(--ink-2); font-size: 15px; line-height: 1.6; }
+.case__part p + p { margin-top: 10px; }
+.case__part b { color: var(--ink); font-weight: 600; }
+@media (max-width: 900px) { .case__body { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .case[open] .case__part { animation: none; } }
 .cpanel.is-active, .cpanel.is-leaving { visibility: visible; }
 .cpanel > * { opacity: 0; }
 .cpanel.is-active > * { opacity: 1; }
