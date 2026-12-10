@@ -734,6 +734,7 @@
     hudEnabled = false;
     showHud(false);
     setBusy(false);
+    document.dispatchEvent(new CustomEvent('crew:skip'));
   }
 
   function replay() {
@@ -752,6 +753,7 @@
     active = true;
     hudEnabled = true;
     placeAtEntry();
+    document.dispatchEvent(new CustomEvent('crew:replay'));
     requestAnimationFrame(function () { requestAnimationFrame(scan); });
   }
 

@@ -96,6 +96,100 @@
   }
   if (copyButton) copyButton.addEventListener('click', copyEmail);
 
+  /* ---------- the email menu ----------
+     A mailto: link does nothing on a computer with no mail app set up, so
+     every email button opens a small menu instead: write in Gmail, use the
+     mail app, or copy the address. */
+  function gmailUrl() { return 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(emailAddress()); }
+  function openGmail() { window.open(gmailUrl(), '_blank', 'noopener'); }
+  var mailMenu = null, mailFrom = null;
+  function closeMailMenu(refocus) {
+    if (!mailMenu || mailMenu.hidden) return;
+    var m = mailMenu, from = mailFrom;
+    m.classList.remove('is-on');
+    clearTimeout(m._hide);
+    m._hide = setTimeout(function () { m.hidden = true; }, reducedMotion.matches ? 0 : 200);
+    mailFrom = null;
+    if (from) {
+      from.setAttribute('aria-expanded', 'false');
+      if (refocus && from.getClientRects().length) from.focus({ preventScroll: true });
+    }
+  }
+  function buildMailMenu() {
+    mailMenu = document.createElement('div');
+    mailMenu.className = 'mail-menu';
+    mailMenu.id = 'mail-menu';
+    mailMenu.hidden = true;
+    mailMenu.setAttribute('role', 'menu');
+    mailMenu.setAttribute('aria-label', 'Email Cardin');
+    mailMenu.innerHTML =
+      '<p class="mail-menu__addr" aria-hidden="true"></p>' +
+      '<a role="menuitem" href="' + esc(gmailUrl()) + '" target="_blank" rel="noopener" data-act="gmail">' + icon('i-mail') + '<span>Write in Gmail</span>' + icon('i-arrow-up-right') + '</a>' +
+      '<a role="menuitem" href="mailto:' + esc(emailAddress()) + '" data-act="app">' + icon('i-arrow-right') + '<span>Open my mail app</span></a>' +
+      '<button role="menuitem" type="button" data-act="copy">' + icon('i-copy') + '<span>Copy address</span></button>';
+    $('.mail-menu__addr', mailMenu).textContent = emailAddress();
+    document.body.appendChild(mailMenu);
+    mailMenu.addEventListener('click', function (e) {
+      var item = e.target.closest('[data-act]');
+      if (!item) return;
+      if (item.getAttribute('data-act') === 'copy') copyEmail();
+      setTimeout(function () { closeMailMenu(false); }, 0);
+    });
+    mailMenu.addEventListener('keydown', function (e) {
+      var items = $$('[role="menuitem"]', mailMenu), k = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        items[(k + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+      } else if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeMailMenu(true);
+      } else if (e.key === 'Tab') {
+        closeMailMenu(false);
+      }
+    });
+  }
+  function openMailMenu(from) {
+    if (!emailAddress()) return false;
+    if (!mailMenu) buildMailMenu();
+    if (mailFrom === from && !mailMenu.hidden) { closeMailMenu(true); return true; }
+    closeMailMenu(false);
+    mailFrom = from;
+    from.setAttribute('aria-haspopup', 'menu');
+    from.setAttribute('aria-expanded', 'true');
+    from.setAttribute('aria-controls', 'mail-menu');
+    clearTimeout(mailMenu._hide);
+    mailMenu.hidden = false;
+    var vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    var r = from.getBoundingClientRect(), w = mailMenu.offsetWidth, h = mailMenu.offsetHeight;
+    if (!r.width && !r.height) r = { left: vw / 2, width: 0, top: vh / 2 - h / 2 - 10, bottom: vh / 2 - h / 2 - 10 }; // its menu just closed
+    var below = r.bottom + 10 + h < vh - 8;
+    var left = clamp(r.left + r.width / 2 - w / 2, 10, vw - w - 10);
+    mailMenu.style.left = left + 'px';
+    mailMenu.style.top = (below ? r.bottom + 10 : r.top - 10 - h) + 'px';
+    mailMenu.style.setProperty('--ox', (r.left + r.width / 2 - left) + 'px');
+    mailMenu.classList.toggle('is-above', !below);
+    void mailMenu.offsetWidth;
+    mailMenu.classList.add('is-on');
+    $('[role="menuitem"]', mailMenu).focus({ preventScroll: true });
+    return true;
+  }
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest && e.target.closest('a[href^="mailto:"]');
+    if (a && !(mailMenu && mailMenu.contains(a))) {
+      if (openMailMenu(a)) e.preventDefault();
+      return;
+    }
+    if (mailMenu && !mailMenu.hidden && !mailMenu.contains(e.target)) closeMailMenu(false);
+  });
+  window.addEventListener('resize', function () { closeMailMenu(false); });
+  window.addEventListener('scroll', function () {
+    if (mailFrom && mailMenu && !mailMenu.hidden) {
+      var r = mailFrom.getBoundingClientRect();
+      if (r.bottom < -20 || r.top > window.innerHeight + 20) closeMailMenu(false);
+    }
+  }, { passive: true });
+
   /* ---------- the year and Berkeley's local time ---------- */
   $$('[data-year]').forEach(function (el) { el.textContent = String(new Date().getFullYear()); });
 
@@ -259,6 +353,7 @@
     } catch (e) { /* private mode: the choice only lasts this visit */ }
     var c = crew();
     if (off && c && c.isBusy()) c.skip();
+    if (off && window.Fx) window.Fx.done();
     toast(off ? 'The build animation is off on this device' : 'The build animation is back on', off ? 'i-eye-off' : 'i-spark');
   }
 
@@ -276,7 +371,7 @@
       list.push({ g: 'Contact', i: 'i-copy', t: 'Copy my email address', h: emailAddress(), k: 'clipboard gmail contact', run: copyEmail });
     }
     if (emailLink) {
-      list.push({ g: 'Contact', i: 'i-mail', t: 'Send me an email', k: 'mail gmail message contact', run: function () { emailLink.click(); } });
+      list.push({ g: 'Contact', i: 'i-mail', t: 'Write me an email in Gmail', k: 'mail gmail message contact send', run: openGmail });
     }
     list.push(
       { g: 'Contact', i: 'i-linkedin', t: 'LinkedIn', h: 'in/cardin-ia', k: 'profile connect contact', run: openUrl(LINKEDIN) },
@@ -682,7 +777,7 @@
   })();
 
   /* ---------- marquee selection, like a design tool ---------- */
-  var BARE = 'body, main, .section, .hero, .container, .showcase, .showcase__foot, .lead-grid, .awards, .edu-grid, .split, ' +
+  var BARE = 'body, main, .section, .hero, .container, .projects, .proj, .proj__media, .projects__foot, .lead-grid, .awards, .edu-grid, .split, ' +
     '.about__grid, .section__head, .contact__inner, .stats, .timeline, .footer';
   var selLayer = null, mqEl = null, mqSize = null;
   var mqPending = false, mqOn = false, mqStart = null, mqPoint = null;
@@ -805,7 +900,7 @@
   function countUp(scope, ms) {
     if (reducedMotion.matches) return;
     $$('[data-count]', scope).forEach(function (el) {
-      if (el.closest('[data-build]') !== scope) return;
+      if (el.closest('[data-build], [data-fx]') !== scope) return;
       var target = el.getAttribute('data-count');
       var to = parseFloat(target);
       if (!isFinite(to)) return;
@@ -899,6 +994,17 @@
   document.addEventListener('crew:built', function (e) {
     if (e.target === journey) setTimeout(function () { showJourney(true); }, 120);
   });
+  /* The page's other transitions (js/fx.js) count up their numbers too, and
+     the timeline fills once its line has drawn. */
+  document.addEventListener('fx:in', function (e) {
+    var el = e.target, d = (e.detail && e.detail.delay) || 0;
+    if (el === journey) {
+      resetJourney();
+      setTimeout(function () { showJourney(true); }, d + 700);
+      return;
+    }
+    setTimeout(function () { countUp(el, e.detail && e.detail.ms); }, d);
+  });
 
   function whenVisible(el, fn, threshold) {
     if (!el) return;
@@ -913,7 +1019,7 @@
   function start() {
     var c = crew();
     var building = !!(c && c.isActive());
-    if (journey && !building) {
+    if (journey && !building && !root.classList.contains('fx')) {
       if (reducedMotion.matches) showJourney(false);
       else whenVisible(journey, function () { showJourney(true); }, 0.35);
     }
