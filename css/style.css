@@ -622,7 +622,15 @@ kbd {
 .cpanel > .project__stats { grid-row: 1 / span 1; }
 .cpanel > .project__points { grid-row: 2; }
 .cpanel > .tags { grid-row: 3; }
-.cpanel > .case { grid-column: 1 / -1; grid-row: 4; }
+.cpanel > .project__note { grid-column: 1 / -1; grid-row: 4; }
+.cpanel > .case { grid-column: 1 / -1; grid-row: 5; }
+.project__note {
+  display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 12px 14px; border-radius: 12px;
+  border: 1px solid rgba(253, 181, 21, 0.22); background: rgba(253, 181, 21, 0.05);
+  color: var(--ink-2); font-size: 13.5px; line-height: 1.6;
+}
+.project__note .icon { flex: none; width: 15px; height: 15px; margin-top: 3px; color: var(--gold); }
+.project__note b { color: var(--ink); font-weight: 600; }
 .case { border-top: 1px dashed var(--line-2); margin-top: 6px; padding-top: 18px; }
 .case__toggle {
   display: inline-flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; user-select: none;
