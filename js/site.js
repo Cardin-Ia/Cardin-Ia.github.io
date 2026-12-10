@@ -382,7 +382,7 @@
       { g: 'Projects', i: 'i-arrow-up-right', t: 'Cold Mail demo', h: 'onrender.com', k: 'email tracker fastapi gmail', run: openUrl('https://cold-email-tracker-demo.onrender.com') },
       { g: 'Projects', i: 'i-arrow-up-right', t: 'Animator', h: 'github.io', k: 'language interpreter animation', run: openUrl('https://cardin-ia.github.io/animator/') },
       { g: 'Projects', i: 'i-arrow-up-right', t: 'MonkeyNotes', h: 'github.io', k: 'typing notes game', run: openUrl('https://cardin-ia.github.io/MonkeyNotes/') },
-      { g: 'Projects', i: 'i-arrow-up-right', t: 'Future Investors Club leaderboard', h: 'chsfic.com', k: 'fic stocks investing', run: openUrl('https://chsfic.com') },
+      { g: 'Projects', i: 'i-arrow-up-right', t: 'Future Investors Club leaderboard code', h: 'GitHub', k: 'fic stocks investing', run: openUrl('https://github.com/Cardin-Ia/Future-Investors-Club') },
       { g: 'Projects', i: 'i-arrow-up-right', t: 'Eco Clean Surface Care', h: 'ecocleansurfacecare.com', k: 'business website family', run: openUrl('https://ecocleansurfacecare.com') }
     );
     if (document.getElementById('campanile')) {
