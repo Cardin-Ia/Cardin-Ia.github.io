@@ -681,64 +681,103 @@
      drifts in and idles around it: hovering the email, nudging the links,
      reading the heading. They head off again when the page scrolls away. */
   var hang = { on: false, token: 0, seen: false }, contactEl = null;
+  /* Places to idle that never cover content: arrow tips sit just outside the
+     email card and the outer buttons, or in the empty space beside the text. */
   var HANG_SPOTS = [
-    { sel: '.contact__title', kind: 'text' },
-    { sel: '.contact__title em', kind: 'text' },
-    { sel: '.contact__lede', kind: 'text' },
-    { sel: '.email-card__link', kind: 'btn' },
-    { sel: '.email-card__copy', kind: 'btn' },
-    { sel: '.contact__links .btn:nth-child(1)', kind: 'btn' },
-    { sel: '.contact__links .btn:nth-child(2)', kind: 'btn' },
-    { sel: '.contact__links .btn:nth-child(3)', kind: 'btn' },
-    { sel: '.contact__meta', kind: 'text' },
-    { sel: '.contact__inner', kind: 'left' },
-    { sel: '.contact__inner', kind: 'right' }
+    { sel: '.email-card', at: function (r, a, b) { return { x: r.right + 8, y: r.top + r.height * (0.25 + 0.4 * a) }; } },
+    { sel: '.email-card', at: function (r, a, b) { return { x: r.left - 52 - 24 * a, y: r.top + r.height * (0.15 + 0.5 * b) }; } },
+    { sel: '.contact__links .btn:last-child', at: function (r, a, b) { return { x: r.right + 8, y: r.top + r.height * (0.2 + 0.4 * a) }; } },
+    { sel: '.contact__links .btn:first-child', at: function (r, a, b) { return { x: r.left - 54 - 24 * a, y: r.top + r.height * (0.05 + 0.4 * b) }; } },
+    { sel: '.contact__lede', text: true, at: function (r, a, b) { return { x: r.left - 80 - 90 * a, y: r.top + r.height * (0.05 + 0.7 * b) }; } },
+    { sel: '.contact__lede', text: true, at: function (r, a, b) { return { x: r.right + 26 + 90 * a, y: r.top + r.height * (0.05 + 0.7 * b) }; } },
+    { sel: '.contact__title', text: true, at: function (r, a, b) { return { x: r.right + 16 + 50 * a, y: r.top + r.height * (0.15 + 0.45 * b) }; } },
+    { sel: '.contact__title', text: true, at: function (r, a, b) { return { x: r.left - 86 - 50 * a, y: r.top + r.height * (0.3 + 0.45 * b) }; } },
+    { sel: '.contact__meta', text: true, at: function (r, a, b) { return { x: r.right + 24 + 70 * a, y: r.top - 4 }; } },
+    { sel: '.contact__meta', text: true, at: function (r, a, b) { return { x: r.left - 100 - 70 * a, y: r.top - 4 }; } }
   ];
+  var TIP_W = 92, TIP_H = 46;                 // the arrow and its name tag, down and right of the tip
+  var pointer = { x: -9999, y: -9999 };
   function hangAllowed() {
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
     try { if (localStorage.getItem('crew:off') === '1') return false; } catch (e) { /* private mode */ }
     return true;
   }
+  /* Text blocks are measured by their words, not their (wider) boxes. */
+  function boxOf(el, text) {
+    if (text && document.createRange) {
+      var rg = document.createRange();
+      rg.selectNodeContents(el);
+      var r = rg.getBoundingClientRect();
+      if (r.width) return r;
+    }
+    return el.getBoundingClientRect();
+  }
+  function spotPoint(spot) {
+    var r = boxOf(spot.el, spot.def.text);
+    return spot.def.at(r, spot.a, spot.b);
+  }
+  /* A spot is usable if the whole cursor fits on screen, clear of the content and the pointer. */
+  function spotClear(p) {
+    var vw = window.innerWidth, vh = window.innerHeight;
+    if (p.x < 8 || p.y < 70 || p.x + TIP_W > vw - 8 || p.y + TIP_H > vh - 8) return false;
+    if (Math.hypot(p.x - pointer.x, p.y - pointer.y) < 160) return false;
+    var blocks = contactEl.querySelectorAll('.contact__title, .contact__lede, .email-card, .contact__links .btn, .contact__meta, .eyebrow');
+    for (var i = 0; i < blocks.length; i++) {
+      var t = /title|lede|meta|eyebrow/.test(blocks[i].className), r = boxOf(blocks[i], t);
+      if (p.x < r.right + 4 && p.x + TIP_W > r.left - 4 && p.y < r.bottom + 4 && p.y + TIP_H > r.top - 4) return false;
+    }
+    return true;
+  }
   function pickSpot(m) {
     var taken = members.map(function (o) { return o !== m && o.hangSpot != null ? o.hangSpot : -1; });
-    var options = HANG_SPOTS.map(function (s, i) { return i; }).filter(function (i) {
-      return taken.indexOf(i) < 0 && i !== m.hangSpot && contactEl.querySelector(HANG_SPOTS[i].sel);
-    });
-    var i = options[Math.floor(Math.random() * options.length)];
-    var def = HANG_SPOTS[i], el = contactEl.querySelector(def.sel), fx, fy;
-    if (def.kind === 'btn') { fx = rand(0.3, 0.8); fy = rand(0.45, 0.85); }
-    else if (def.kind === 'text') { fx = rand(0.08, 0.92); fy = rand(0.35, 0.8); }
-    else if (def.kind === 'left') { fx = rand(-0.06, 0.1); fy = rand(0.3, 0.85); }
-    else { fx = rand(0.9, 1.06); fy = rand(0.3, 0.85); }
-    m.hangSpot = i;
-    return { el: el, kind: def.kind, fx: fx, fy: fy };
+    var order = HANG_SPOTS.map(function (s, i) { return i; }).sort(function () { return Math.random() - 0.5; });
+    for (var k = 0; k < order.length; k++) {
+      var i = order[k];
+      if (taken.indexOf(i) >= 0 || i === m.hangSpot) continue;
+      var el = contactEl.querySelector(HANG_SPOTS[i].sel);
+      if (!el) continue;
+      for (var tries = 0; tries < 3; tries++) {
+        var spot = { def: HANG_SPOTS[i], el: el, a: Math.random(), b: Math.random() };
+        if (spotClear(spotPoint(spot))) { m.hangSpot = i; return spot; }
+      }
+    }
+    return null;
   }
   function hangStep(m, token) {
     if (!hang.on || token !== hang.token) return;
     if (m.busy) { wait(900).then(function () { hangStep(m, token); }); return; }
     clearTimeout(m.idleTimer);
-    launch(m);
     var spot = pickSpot(m);
-    function at() {
-      var r = spot.el.getBoundingClientRect();
-      return { x: clamp(r.left + r.width * spot.fx, 16, window.innerWidth - 60), y: clamp(r.top + r.height * spot.fy, 16, window.innerHeight - 30) };
+    if (!spot) {                                       // nowhere free (a small screen): stay out of the way
+      m.hangSpot = null;
+      m.anchor = null;
+      m.hide();
+      wait(2500).then(function () { hangStep(m, token); });
+      return;
     }
+    launch(m);
     m.setMode('arrow');
-    m.moveTo(at, rand(1.35, 1.9)).then(function () {
+    m.moveTo(function () { return spotPoint(spot); }, rand(1.35, 1.9)).then(function () {
       if (!hang.on || token !== hang.token || m.busy) return;
       var r = spot.el.getBoundingClientRect();
       m.rest(spot.el, m.x - r.left, m.y - r.top);
-      if (spot.kind === 'text' && Math.random() < 0.55) m.setMode('beam');
-      if (spot.kind === 'btn' && Math.random() < 0.45) setTimeout(function () { if (hang.on) m.press(); }, rand(300, 900));
-      return wait(rand(1500, 3600));
+      m.shy = m.shy || { x: 0, y: 0 };
+      return wait(rand(1800, 3800));
     }).then(function () { hangStep(m, token); });
   }
-  /* Resting cursors bob gently instead of freezing in place. */
+  /* Resting cursors bob gently, and slide out of the way of the visitor's pointer. */
   function hangTick(now) {
     members.forEach(function (m) {
-      if (!m.on || m.busy || !m.anchor || !m.hangSpot && m.hangSpot !== 0) return;
+      if (!m.on || m.busy || !m.anchor || m.hangSpot == null) return;
       var r = m.anchor.el.getBoundingClientRect(), ph = m.index * 1.7;
-      m.setPos(r.left + m.anchor.dx + Math.sin(now / 900 + ph) * 3.5, r.top + m.anchor.dy + Math.cos(now / 1150 + ph) * 2.6);
+      var bx = r.left + m.anchor.dx, by = r.top + m.anchor.dy;
+      var cx = bx + 30, cy = by + 20;                // middle of the arrow and its tag
+      var dx = cx - pointer.x, dy = cy - pointer.y, d = Math.hypot(dx, dy) || 1;
+      var push = d < 110 ? (110 - d) * 1.1 : 0;
+      m.shy = m.shy || { x: 0, y: 0 };
+      m.shy.x += ((dx / d) * push - m.shy.x) * 0.18;
+      m.shy.y += ((dy / d) * push - m.shy.y) * 0.18;
+      m.setPos(bx + m.shy.x + Math.sin(now / 900 + ph) * 3.5, by + m.shy.y + Math.cos(now / 1150 + ph) * 2.6);
     });
   }
   function startHang() {
@@ -757,6 +796,7 @@
     ticks.delete(hangTick);
     members.forEach(function (m) {
       m.hangSpot = null;
+      m.shy = { x: 0, y: 0 };
       if (m.busy) return;
       m.anchor = null;
       m.setMode('arrow');
@@ -765,6 +805,10 @@
   }
   function watchContact() {
     contactEl = document.getElementById('contact');
+    document.addEventListener('pointermove', function (e) {
+      if (e.pointerType === 'mouse') { pointer.x = e.clientX; pointer.y = e.clientY; }
+    }, { passive: true });
+    document.documentElement.addEventListener('pointerleave', function () { pointer.x = pointer.y = -9999; });
     if (!contactEl || !('IntersectionObserver' in window)) return;
     new IntersectionObserver(function (entries) {
       hang.seen = entries[0].isIntersecting && entries[0].intersectionRatio >= 0.45;
