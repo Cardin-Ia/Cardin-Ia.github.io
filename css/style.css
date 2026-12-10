@@ -554,9 +554,8 @@ kbd {
 }
 .cw__view img { width: 100%; height: 100%; object-fit: cover; object-position: top center; -webkit-user-drag: none; pointer-events: none; }
 .cw[data-pan] .cw__img { height: auto; object-fit: initial; }
-.cw[data-pan].is-live .cw__img { animation: proj-pan 18s cubic-bezier(0.45, 0, 0.4, 1) 1.2s infinite alternate; }
-.carousel:hover .cw[data-pan].is-live .cw__img { animation-play-state: paused; }
-@keyframes proj-pan { 0%, 6% { transform: translateY(0); } 94%, 100% { transform: translateY(calc(-100% + 100cqh)); } }
+.cw[data-pan].is-live .cw__img { animation: proj-pan 14s ease-in-out 0.4s infinite alternate; }
+@keyframes proj-pan { 0%, 4% { transform: translateY(0); } 92%, 100% { transform: translateY(calc(-100% + 100cqh)); } }
 .cw__fade { position: absolute; inset: 0; opacity: 0; transition: opacity 0.8s ease; }
 .cw__fade.is-on { opacity: 1; }
 .cw.is-waiting .cw__img, .cw.is-entering .cw__img, .cw.is-entering .cw__fade { visibility: hidden; }

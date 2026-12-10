@@ -782,6 +782,17 @@
     this.src = pixels(s) || new Uint8ClampedArray(w * h * 4);
     this.clean = new Float32Array(w * h);
   }
+  /* Re-reads the picture from a scrolling screenshot, so ripples move with the page under them. */
+  Water.prototype.resample = function (img, viewW) {
+    if (!img || !img.naturalWidth) return;
+    var m = /matrix\(([^)]+)\)/.exec(getComputedStyle(img).transform), ty = m ? parseFloat(m[1].split(',')[5]) || 0 : 0;
+    if (!this.rs) { this.rs = document.createElement('canvas'); this.rs.width = this.w; this.rs.height = this.h; }
+    var g = this.rs.getContext('2d'), k = this.w / img.naturalWidth;
+    g.fillStyle = '#0b0e15';
+    g.fillRect(0, 0, this.w, this.h);
+    try { g.drawImage(img, 0, ty * (this.w / viewW), this.w, img.naturalHeight * k); } catch (e) { return; }
+    this.src = pixels(this.rs) || this.src;
+  };
   Water.prototype.drop = function (x, y, r, power) {
     var w = this.w, h = this.h;
     for (var j = -r; j <= r; j++) for (var i = -r; i <= r; i++) {
@@ -911,11 +922,14 @@
   function ripples(o) {
     var E = setup(o), g = E.g;
     var w = Math.min(300, Math.round(E.W / E.dpr / 2.2)), h = Math.round(w * E.H / E.W);
-    var W = new Water(E, w, h), raf = 0, idle = 0, stopped = false, last = null;
+    var W = new Water(E, w, h), raf = 0, idle = 0, stopped = false, last = null, n = 0;
+    var pan = !!(o.img && o.img.closest && o.img.closest('[data-pan]'));
+    if (pan) W.resample(o.img, o.rect.w);
     function frame() {
       raf = 0;
       if (stopped) return;
       var e = W.step(0.97);
+      if (pan && (n++ % 2 === 0)) W.resample(o.img, o.rect.w);
       W.render(1);
       clear(E);
       g.drawImage(W.out, E.X, E.Y, E.W, E.H);
