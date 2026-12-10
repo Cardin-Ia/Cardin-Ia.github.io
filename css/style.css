@@ -723,7 +723,7 @@ kbd {
 .section__title, .contact__title { translate: var(--mgx, 0px) var(--mgy, 0px); transition: translate 0.45s var(--ease); }
 
 /* The About story lights up word by word. */
-.is-highlight .hl-w { opacity: 0.18; transition: opacity 0.25s linear; }
+.is-highlight .hl-w { --lit: 0; color: color-mix(in srgb, var(--ink) calc(var(--lit) * 100%), var(--ink-3)); transition: color 0.25s linear; }
 
 /* The chapter counter. */
 .chapter {

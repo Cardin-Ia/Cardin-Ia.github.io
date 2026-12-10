@@ -55,7 +55,7 @@
       o.last = key;
       for (var i = 0; i < o.words.length; i++) {
         var a = clamp(count - i, 0, 8) / 8;
-        o.words[i].style.opacity = (0.18 + 0.82 * Math.min(1, a * 2.2)).toFixed(3);
+        o.words[i].style.setProperty('--lit', Math.min(1, a * 2.2).toFixed(3));
       }
     });
   }
