@@ -17,5 +17,5 @@ jobs:
     steps:
       - name: Ping the demo
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 --retry 2 --retry-delay 10 https://cold-email-tracker-demo.onrender.com/ || true)
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 --retry 2 --retry-delay 10 https://cold-email-tracker-wl5j.onrender.com/ || true)
           echo "Demo answered with HTTP $code"
