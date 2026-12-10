@@ -706,6 +706,7 @@ kbd {
   transition: opacity 0.4s, transform 0.5s var(--ease);
 }
 .chapter.is-on { opacity: 1; transform: none; }
+.chapter.is-tucked { opacity: 0; transform: translateY(10px); }
 .chapter__num { display: flex; font: 600 22px/1 var(--f-mono); letter-spacing: 0; color: var(--gold); }
 .chapter__digit { display: block; height: 1em; overflow: hidden; }
 .chapter__digit > span { display: flex; flex-direction: column; transition: transform 0.75s cubic-bezier(0.65, 0, 0.2, 1); }

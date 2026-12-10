@@ -391,7 +391,7 @@
       if (p.state !== 'built') finish(p);
       m.busy = false;
       face(m, false);
-      m.idleTimer = setTimeout(function () { if (!m.busy) m.hide(); }, IDLE_MS);
+      m.idleTimer = setTimeout(function () { if (!m.busy && !hang.on) m.hide(); }, IDLE_MS);
       pump();
       settle();
     });
@@ -670,9 +670,110 @@
         var r = target.getBoundingClientRect();
         m.rest(target, m.x - r.left, m.y - r.top);
         m.busy = false;
-        m.idleTimer = setTimeout(function () { if (!m.busy) m.hide(); }, 4200);
+        m.idleTimer = setTimeout(function () { if (!m.busy && !hang.on) m.hide(); }, 4200);
         pump();
       });
+    });
+  }
+
+  /* ---------- the end of the page: the crew hangs out ----------
+     Once the contact section is on screen and the build is done, every cursor
+     drifts in and idles around it: hovering the email, nudging the links,
+     reading the heading. They head off again when the page scrolls away. */
+  var hang = { on: false, token: 0, seen: false }, contactEl = null;
+  var HANG_SPOTS = [
+    { sel: '.contact__title', kind: 'text' },
+    { sel: '.contact__title em', kind: 'text' },
+    { sel: '.contact__lede', kind: 'text' },
+    { sel: '.email-card__link', kind: 'btn' },
+    { sel: '.email-card__copy', kind: 'btn' },
+    { sel: '.contact__links .btn:nth-child(1)', kind: 'btn' },
+    { sel: '.contact__links .btn:nth-child(2)', kind: 'btn' },
+    { sel: '.contact__links .btn:nth-child(3)', kind: 'btn' },
+    { sel: '.contact__meta', kind: 'text' },
+    { sel: '.contact__inner', kind: 'left' },
+    { sel: '.contact__inner', kind: 'right' }
+  ];
+  function hangAllowed() {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    try { if (localStorage.getItem('crew:off') === '1') return false; } catch (e) { /* private mode */ }
+    return true;
+  }
+  function pickSpot(m) {
+    var taken = members.map(function (o) { return o !== m && o.hangSpot != null ? o.hangSpot : -1; });
+    var options = HANG_SPOTS.map(function (s, i) { return i; }).filter(function (i) {
+      return taken.indexOf(i) < 0 && i !== m.hangSpot && contactEl.querySelector(HANG_SPOTS[i].sel);
+    });
+    var i = options[Math.floor(Math.random() * options.length)];
+    var def = HANG_SPOTS[i], el = contactEl.querySelector(def.sel), fx, fy;
+    if (def.kind === 'btn') { fx = rand(0.3, 0.8); fy = rand(0.45, 0.85); }
+    else if (def.kind === 'text') { fx = rand(0.08, 0.92); fy = rand(0.35, 0.8); }
+    else if (def.kind === 'left') { fx = rand(-0.06, 0.1); fy = rand(0.3, 0.85); }
+    else { fx = rand(0.9, 1.06); fy = rand(0.3, 0.85); }
+    m.hangSpot = i;
+    return { el: el, kind: def.kind, fx: fx, fy: fy };
+  }
+  function hangStep(m, token) {
+    if (!hang.on || token !== hang.token) return;
+    if (m.busy) { wait(900).then(function () { hangStep(m, token); }); return; }
+    clearTimeout(m.idleTimer);
+    launch(m);
+    var spot = pickSpot(m);
+    function at() {
+      var r = spot.el.getBoundingClientRect();
+      return { x: clamp(r.left + r.width * spot.fx, 16, window.innerWidth - 60), y: clamp(r.top + r.height * spot.fy, 16, window.innerHeight - 30) };
+    }
+    m.setMode('arrow');
+    m.moveTo(at, rand(1.35, 1.9)).then(function () {
+      if (!hang.on || token !== hang.token || m.busy) return;
+      var r = spot.el.getBoundingClientRect();
+      m.rest(spot.el, m.x - r.left, m.y - r.top);
+      if (spot.kind === 'text' && Math.random() < 0.55) m.setMode('beam');
+      if (spot.kind === 'btn' && Math.random() < 0.45) setTimeout(function () { if (hang.on) m.press(); }, rand(300, 900));
+      return wait(rand(1500, 3600));
+    }).then(function () { hangStep(m, token); });
+  }
+  /* Resting cursors bob gently instead of freezing in place. */
+  function hangTick(now) {
+    members.forEach(function (m) {
+      if (!m.on || m.busy || !m.anchor || !m.hangSpot && m.hangSpot !== 0) return;
+      var r = m.anchor.el.getBoundingClientRect(), ph = m.index * 1.7;
+      m.setPos(r.left + m.anchor.dx + Math.sin(now / 900 + ph) * 3.5, r.top + m.anchor.dy + Math.cos(now / 1150 + ph) * 2.6);
+    });
+  }
+  function startHang() {
+    if (hang.on || !hangAllowed() || anyBusy()) return;
+    hang.on = true;
+    var token = ++hang.token;
+    addTick(hangTick);
+    members.forEach(function (m, i) {
+      wait(i * 240).then(function () { hangStep(m, token); });
+    });
+  }
+  function stopHang() {
+    if (!hang.on) return;
+    hang.on = false;
+    hang.token++;
+    ticks.delete(hangTick);
+    members.forEach(function (m) {
+      m.hangSpot = null;
+      if (m.busy) return;
+      m.anchor = null;
+      m.setMode('arrow');
+      m.hide();
+    });
+  }
+  function watchContact() {
+    contactEl = document.getElementById('contact');
+    if (!contactEl || !('IntersectionObserver' in window)) return;
+    new IntersectionObserver(function (entries) {
+      hang.seen = entries[0].isIntersecting && entries[0].intersectionRatio >= 0.45;
+      if (hang.seen) setTimeout(function () { if (hang.seen) startHang(); }, 500);
+      else stopHang();
+    }, { threshold: [0, 0.45, 0.7] }).observe(contactEl);
+    /* If the crew was still building when the page reached the end, join in once it is done. */
+    document.addEventListener('crew:state', function (e) {
+      if (e.detail && !e.detail.busy && hang.seen) setTimeout(function () { if (hang.seen) startHang(); }, 400);
     });
   }
 
@@ -709,6 +810,7 @@
 
   /* ---------- public controls ---------- */
   function resetVisuals() {
+    stopHang();
     queue.length = 0;
     clearInterval(watchdog);
     watchdog = 0;
@@ -768,7 +870,7 @@
     scrollRaf = requestAnimationFrame(function () {
       scrollRaf = 0;
       if (active) scan();
-      members.forEach(function (m) { if (m.on) m.follow(); });
+      if (!hang.on) members.forEach(function (m) { if (m.on) m.follow(); });
     });
   }
 
@@ -822,6 +924,7 @@
 
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
+    watchContact();
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape' || !active || !anyBusy()) return;
       if (document.querySelector('dialog[open]') || root.classList.contains('menu-open')) return;

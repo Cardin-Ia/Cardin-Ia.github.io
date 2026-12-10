@@ -96,6 +96,11 @@
     });
     chapterName = $('.chapter__name', chapter);
     document.body.appendChild(chapter);
+    /* Step aside for the footer, which sits in the same corner. */
+    var foot = document.querySelector('.footer');
+    if (foot && 'IntersectionObserver' in window) {
+      new IntersectionObserver(function (en) { chapter.classList.toggle('is-tucked', en[0].isIntersecting); }).observe(foot);
+    }
   }
   function sectionName(s) {
     var eb = $('.eyebrow', s);
