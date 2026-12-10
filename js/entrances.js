@@ -383,30 +383,91 @@
     }
     return out;
   }
-  /* A yellow pencil whose graphite tip sits on (x, y). */
+  /* A yellow pencil whose graphite tip sits on (x, y), shaded as a hexagonal rod lit from the upper left. */
   function pencil(g, x, y, k, alpha, sway) {
     if (alpha <= 0.01) return;
-    var L = 118 * k, Wd = 13 * k, cone = 20 * k;
+    var L = 150 * k, R = 8 * k, cone = 26 * k, fer = 15 * k, era = 13 * k, ang = -0.85 + sway;
+    function across(x0, stops) {                             // a gradient around the rod's girth
+      var gr = g.createLinearGradient(x0, -R, x0, R);
+      stops.forEach(function (st) { gr.addColorStop(st[0], st[1]); });
+      return gr;
+    }
     g.save();
     g.globalAlpha = alpha;
     g.translate(x, y);
-    g.rotate(-0.85 + sway);                                  // leaning up and to the right
-    g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 14 * k; g.shadowOffsetX = -6 * k; g.shadowOffsetY = 8 * k;
-    g.fillStyle = '#f2b81d';                                 // the painted body
-    g.fillRect(cone, -Wd / 2, L - cone, Wd);
-    g.shadowColor = 'transparent';
-    g.fillStyle = '#d99a0b'; g.fillRect(cone, Wd / 6, L - cone, Wd / 3);      // its facets
-    g.fillStyle = '#ffd765'; g.fillRect(cone, -Wd / 2, L - cone, Wd / 5);
-    g.fillStyle = '#e8c99a';                                 // sharpened wood
-    g.beginPath(); g.moveTo(0, 0); g.lineTo(cone, -Wd / 2); g.lineTo(cone, Wd / 2); g.closePath(); g.fill();
-    g.fillStyle = '#2a2d33';                                 // the graphite point
-    g.beginPath(); g.moveTo(0, 0); g.lineTo(cone * 0.38, -Wd * 0.19); g.lineTo(cone * 0.38, Wd * 0.19); g.closePath(); g.fill();
-    g.fillStyle = '#b9bec7'; g.fillRect(L, -Wd / 2, 11 * k, Wd);             // ferrule
-    g.fillStyle = '#8d939e'; g.fillRect(L + 3 * k, -Wd / 2, 1.5 * k, Wd); g.fillRect(L + 7 * k, -Wd / 2, 1.5 * k, Wd);
-    g.fillStyle = '#ef8aa0';                                 // eraser
+
+    /* Its shadow on the page: tight under the point, soft and far under the raised end. */
+    g.save();
+    g.rotate(ang + 0.12);
+    var sh = g.createLinearGradient(0, 0, L + fer + era, 0);
+    sh.addColorStop(0, 'rgba(0,0,0,0.55)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = sh;
+    g.filter = 'blur(' + (5 * k) + 'px)';
     g.beginPath();
-    if (g.roundRect) g.roundRect(L + 11 * k, -Wd / 2, 11 * k, Wd, [0, 4 * k, 4 * k, 0]); else g.rect(L + 11 * k, -Wd / 2, 11 * k, Wd);
+    g.moveTo(0, 0); g.lineTo(L * 0.5, R * 1.6 + 10 * k); g.lineTo(L + fer + era, R * 2 + 24 * k); g.lineTo(L + fer + era, 22 * k); g.lineTo(L * 0.5, 4 * k);
+    g.closePath(); g.fill();
+    g.restore();
+
+    g.rotate(ang);
+
+    /* Painted body: three visible faces of the hexagon. */
+    g.fillStyle = across(0, [[0, '#ffe58a'], [0.16, '#ffd23f'], [0.34, '#f6b819'], [0.36, '#e9a30c'], [0.64, '#d68f06'], [0.66, '#b87404'], [1, '#7d4d02']]);
+    g.fillRect(cone, -R, L - cone, 2 * R);
+    g.fillStyle = 'rgba(255,255,255,0.55)';                 // a hard specular streak
+    g.fillRect(cone + 4 * k, -R * 0.78, L - cone - 6 * k, R * 0.14);
+    g.fillStyle = 'rgba(40,24,0,0.35)';                       // the facet edges
+    g.fillRect(cone, -R * 0.31, L - cone, Math.max(0.6, k * 0.6));
+    g.fillRect(cone, R * 0.31, L - cone, Math.max(0.6, k * 0.6));
+    g.fillStyle = 'rgba(60,35,0,0.6)';                        // gold-foil lettering, hinted
+    for (var q = 0; q < 6; q++) g.fillRect(cone + L * 0.42 + q * 5.5 * k, -R * 0.12, 3.2 * k, R * 0.22);
+
+    /* Sharpened wood, with the scalloped edge where the paint was cut. */
+    g.save();
+    g.beginPath();
+    g.moveTo(cone * 0.32, -R * 0.3);
+    g.lineTo(cone, -R);
+    var sc = 3;
+    for (var i = 0; i < sc; i++) {
+      var y0 = -R + (2 * R / sc) * i, y1 = y0 + 2 * R / sc;
+      g.quadraticCurveTo(cone + 5 * k, (y0 + y1) / 2, cone, y1);
+    }
+    g.lineTo(cone * 0.32, R * 0.3);
+    g.closePath();
+    var wood = g.createLinearGradient(0, -R, 0, R);
+    wood.addColorStop(0, '#fbe3bf'); wood.addColorStop(0.45, '#e9c08b'); wood.addColorStop(1, '#a87644');
+    g.fillStyle = wood;
     g.fill();
+    g.clip();
+    g.strokeStyle = 'rgba(140,90,40,0.35)'; g.lineWidth = 0.7 * k;   // grain
+    for (var w = -2; w <= 2; w++) { g.beginPath(); g.moveTo(cone * 0.3, w * R * 0.2); g.lineTo(cone + 4 * k, w * R * 0.32); g.stroke(); }
+    g.restore();
+
+    /* Graphite point, polished where it catches the light. */
+    g.beginPath();
+    g.moveTo(-0.5 * k, 0); g.lineTo(cone * 0.34, -R * 0.32); g.lineTo(cone * 0.34, R * 0.32); g.closePath();
+    var lead = g.createLinearGradient(0, -R * 0.32, 0, R * 0.32);
+    lead.addColorStop(0, '#8b9099'); lead.addColorStop(0.4, '#3b3f46'); lead.addColorStop(1, '#14161a');
+    g.fillStyle = lead; g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.5)';
+    g.beginPath(); g.moveTo(1 * k, -0.3 * k); g.lineTo(cone * 0.3, -R * 0.24); g.lineTo(cone * 0.3, -R * 0.12); g.closePath(); g.fill();
+
+    /* Metal ferrule with crimped rings. */
+    g.fillStyle = across(0, [[0, '#ffffff'], [0.2, '#e3e7ee'], [0.5, '#9aa1ad'], [0.75, '#6c727d'], [1, '#3c4048']]);
+    g.fillRect(L, -R * 1.04, fer, R * 2.08);
+    g.fillStyle = 'rgba(30,34,40,0.55)';
+    [0.22, 0.38, 0.62, 0.78].forEach(function (f) { g.fillRect(L + fer * f, -R * 1.04, Math.max(0.8, 0.9 * k), R * 2.08); });
+    g.fillStyle = 'rgba(255,255,255,0.7)';
+    g.fillRect(L, -R * 0.82, fer, R * 0.12);
+
+    /* Rounded eraser. */
+    g.beginPath();
+    if (g.roundRect) g.roundRect(L + fer - 0.5 * k, -R * 0.98, era, R * 1.96, [0, 5 * k, 5 * k, 0]); else g.rect(L + fer, -R * 0.98, era, R * 1.96);
+    g.fillStyle = across(0, [[0, '#ffc4cf'], [0.3, '#f591a6'], [0.7, '#d9607c'], [1, '#93324c']]);
+    g.fill();
+
+    /* A faint rim of light along the top edge sells the roundness. */
+    g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = Math.max(0.6, 0.8 * k);
+    g.beginPath(); g.moveTo(cone + 2 * k, -R + 0.5 * k); g.lineTo(L + fer, -R + 0.5 * k); g.stroke();
     g.restore();
   }
   function drawn(o) {
