@@ -391,7 +391,7 @@ kbd {
 .hero__photo::after {
   content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
   background:
-    linear-gradient(180deg, transparent 62%, rgba(6, 8, 13, 0.45)),
+    linear-gradient(180deg, transparent 70%, rgba(6, 8, 13, 0.2)),
     radial-gradient(120% 60% at var(--gx, 50%) -10%, rgba(255, 255, 255, 0.1), transparent 60%);
 }
 .orbit { position: absolute; inset: 0; pointer-events: none; }
@@ -710,6 +710,8 @@ kbd {
   opacity: calc(1 - var(--hx, 0) * 0.9);
 }
 .hero__copy { transform: translateY(calc(var(--hx, 0) * -70px)); opacity: calc(1 - var(--hx, 0) * 0.85); }
+/* On narrow screens the portrait sits below the text, so it is only seen mid-scroll: keep it flat and bright. */
+@media (max-width: 900px) { .hero__figure { transform: none; opacity: 1; } }
 
 /* A section's title shrinks away as the section scrolls off. */
 .section__head, .contact__inner > .eyebrow, .contact__title {
