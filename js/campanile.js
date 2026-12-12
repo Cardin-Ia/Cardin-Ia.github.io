@@ -393,7 +393,7 @@
         o.stop(when + p[2] + 0.05);
       });
   }
-  /* Songs the carillon can play: [title, beat in ms, "note:beats ..."]. */
+  /* [title, beat in ms, melody, optional bass]. Both parts use "note:beats ...". */
   var SONGS = [
     ['Westminster Quarters', 520, 'G#5:1 F#5:1 E5:1 B4:2 E5:1 G#5:1 F#5:1 B4:2 E5:1 F#5:1 G#5:1 E5:2 G#5:1 E5:1 F#5:1 B4:2 B4:1 F#5:1 G#5:1 E5:3'],
     ['Ode to Joy', 330, 'E5:1 E5:1 F5:1 G5:1 G5:1 F5:1 E5:1 D5:1 C5:1 C5:1 D5:1 E5:1 E5:1.5 D5:.5 D5:2 E5:1 E5:1 F5:1 G5:1 G5:1 F5:1 E5:1 D5:1 C5:1 C5:1 D5:1 E5:1 D5:1.5 C5:.5 C5:2'],
@@ -406,7 +406,13 @@
     ['Dies Irae', 380, 'F5:1 E5:1 F5:1 D5:1 E5:1 C5:1 D5:2 F4:1 E4:1 F4:1 D4:1 E4:1 C4:1 D4:3'],
     ['In the Hall of the Mountain King (Grieg)', 230, 'B4:1 C#5:1 D5:1 E5:1 F#5:1 D5:1 F#5:2 F5:1 C#5:1 F5:2 E5:1 C5:1 E5:2 B4:1 C#5:1 D5:1 E5:1 F#5:1 D5:1 F#5:1 B5:1 A5:1 F#5:1 D5:1 F#5:1 A5:3'],
     ['Took Her to the O (King Von)', 375, 'B4:1 G5:1 F#5:1 B4:1 C5:1 F#5:1 E5:1 C5:1 B4:1 G5:1 F#5:1 B4:1 C5:1 C5:1 E5:1 C5:1 B4:1 G5:1 F#5:1 B4:1 C5:1 F#5:1 E5:1 C5:1 B4:2'],
-    ['Love Sosa (Chief Keef)', 455, 'E5:.5 G5:.5 F#5:.5 E5:.5 E5:1 F#5:1 G5:.5 F#5:.5 E5:.5 F#5:.5 E5:1 D5:1 G5:.5 F#5:.5 E5:.5 F#5:.5 E5:1 F#5:1 G5:.5 F#5:.5 E5:.5 F#5:.5 E5:1 D5:1 G5:1 E5:.5 F#5:.5 E5:1 B4:2'],
+    // The chorus starts three beats before the first low B.
+    ['Love Sosa (Chief Keef)', 60000 / 132,
+      'G4:1 F#4:.5 E4:.375 F#4:1.125 E4:1 F#4:1 ' +
+      'G4:.5 F#4:.5 E4:.5 F#4:.5 E4:1 D4:1 ' +
+      'G4:.5 G4:.5 E4:.5 F#4:.5 E4:1 F#4:1 ' +
+      'G4:.5 G4:.5 E4:.5 F#4:.5 E4:1 D4:2',
+      'G3:3 B2:3 B2:3 G3:2 B2:1.5 B2:1.5 B2:2 G3:2'],
     ['Jingle Bells', 260, 'E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4 F5:1 F5:1 F5:1.5 F5:.5 F5:1 E5:1 E5:1 E5:.5 E5:.5 E5:1 D5:1 D5:1 E5:1 D5:2 G5:2']
   ];
   var NAMES = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
@@ -414,11 +420,11 @@
     var m = /^([A-G]#?)(\d)$/.exec(n);
     return 440 * Math.pow(2, (NAMES[m[1]] + (+m[2] + 1) * 12 - 69) / 12);
   }
-  function parse(song) {
+  function parse(part, beat) {
     var t = 0;
-    return song[2].split(' ').map(function (tok) {
+    return part.split(' ').map(function (tok) {
       var q = tok.split(':'), at = t;
-      t += parseFloat(q[1]) * song[1];
+      t += parseFloat(q[1]) * beat;
       return { f: hz(q[0]), at: at };
     }).concat([{ end: t }]);
   }
@@ -428,14 +434,20 @@
     if (!playlist.length) {
       playlist = SONGS.map(function (x, i) { return i; });
       for (var i = playlist.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), k = playlist[i]; playlist[i] = playlist[j]; playlist[j] = k; }
-      if (lastSong < 0) { playlist.splice(playlist.indexOf(0), 1); playlist.unshift(0); }   // the first ring is Westminster
-      else if (playlist[0] === lastSong) playlist.push(playlist.shift());
+      if (lastSong < 0) {
+        // A link can cue the first ring by title. Otherwise start with Westminster.
+        var title = new URLSearchParams(window.location.search).get('bell');
+        var first = SONGS.findIndex(function (song) { return song[0].split(' (')[0] === title; });
+        if (first < 0) first = 0;
+        playlist.splice(playlist.indexOf(first), 1);
+        playlist.unshift(first);
+      } else if (playlist[0] === lastSong) playlist.push(playlist.shift());
     }
     lastSong = playlist.shift();
     return SONGS[lastSong];
   }
   var songBus = null;
-  function chime(notes) {
+  function chime(notes, bass) {
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try {
@@ -456,6 +468,12 @@
       songBus.connect(master);
       var t = now + 0.04;
       notes.forEach(function (n) { if (n.f) strike(audio, n.f, t + n.at / 1000, songBus); });
+      if (bass) {
+        var low = audio.createGain();
+        low.gain.value = 0.55;
+        low.connect(songBus);
+        bass.forEach(function (n) { if (n.f) strike(audio, n.f, t + n.at / 1000, low); });
+      }
     } catch (e) { /* no audio here; the bells still swing */ }
   }
   function pulse() {
@@ -470,12 +488,12 @@
     pulseTimers = [];
     var total;
     if (withSound) {
-      var song = nextSong(), notes = parse(song);
+      var song = nextSong(), notes = parse(song[2], song[1]);
       total = notes[notes.length - 1].end;
       notes.forEach(function (n, i) {
         if (n.f && (i % 2 === 0 || i === notes.length - 2)) pulseTimers.push(setTimeout(pulse, n.at));
       });
-      chime(notes);
+      chime(notes, song[3] && parse(song[3], song[1]));
       if (songLabel) {
         songLabel.textContent = 'Now ringing: ' + song[0];
         songLabel.classList.add('is-on');
