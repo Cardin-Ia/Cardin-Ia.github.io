@@ -377,7 +377,7 @@
 
   /* ---------- the bells ---------- */
   var audio = null, master = null, ringTimer = 0, pulseTimers = [];
-  function strike(ctx, freq, when) {
+  function strike(ctx, freq, when, out) {
     // A bell's partials: hum, prime, minor third, fifth, nominal and a few bright overtones.
     [[0.5, 0.42, 3.6], [1, 0.7, 2.8], [1.183, 0.38, 2.2], [1.506, 0.22, 1.8], [2, 0.42, 1.5], [2.514, 0.12, 0.9], [3.011, 0.1, 0.7], [4.166, 0.05, 0.45]]
       .forEach(function (p) {
@@ -388,12 +388,50 @@
         g.gain.exponentialRampToValueAtTime(p[1], when + 0.006);
         g.gain.exponentialRampToValueAtTime(0.0001, when + p[2]);
         o.connect(g);
-        g.connect(master);
+        g.connect(out || master);
         o.start(when);
         o.stop(when + p[2] + 0.05);
       });
   }
-  function chime(notes, gap) {
+  /* Songs the carillon can play: [title, beat in ms, "note:beats ..."]. All public domain. */
+  var SONGS = [
+    ['Westminster Quarters', 520, 'G#5:1 F#5:1 E5:1 B4:2 E5:1 G#5:1 F#5:1 B4:2 E5:1 F#5:1 G#5:1 E5:2 G#5:1 E5:1 F#5:1 B4:2 B4:1 F#5:1 G#5:1 E5:3'],
+    ['Ode to Joy', 330, 'E5:1 E5:1 F5:1 G5:1 G5:1 F5:1 E5:1 D5:1 C5:1 C5:1 D5:1 E5:1 E5:1.5 D5:.5 D5:2 E5:1 E5:1 F5:1 G5:1 G5:1 F5:1 E5:1 D5:1 C5:1 C5:1 D5:1 E5:1 D5:1.5 C5:.5 C5:2'],
+    ['Für Elise', 200, 'E6:1 D#6:1 E6:1 D#6:1 E6:1 B5:1 D6:1 C6:1 A5:3 C5:1 E5:1 A5:1 B5:3 E5:1 G#5:1 B5:1 C6:3 E5:1 E6:1 D#6:1 E6:1 D#6:1 E6:1 B5:1 D6:1 C6:1 A5:4'],
+    ['Pachelbel’s Canon', 560, 'F#5:1 E5:1 D5:1 C#5:1 B4:1 A4:1 B4:1 C#5:1 D5:1 C#5:1 B4:1 A4:1 G4:1 F#4:1 G4:1 E4:1 D4:2'],
+    ['Greensleeves', 260, 'A4:1 C5:2 D5:1 E5:1.5 F5:.5 E5:1 D5:2 B4:1 G4:1.5 A4:.5 B4:1 C5:2 A4:1 A4:1.5 G#4:.5 A4:1 B4:2 G#4:1 E4:3'],
+    ['Amazing Grace', 300, 'D4:1 G4:2 B4:.5 G4:.5 B4:2 A4:1 G4:2 E4:1 D4:2 D4:1 G4:2 B4:.5 G4:.5 B4:2 A4:1 D5:4'],
+    ['Twinkle, Twinkle, Little Star', 340, 'C5:1 C5:1 G5:1 G5:1 A5:1 A5:1 G5:2 F5:1 F5:1 E5:1 E5:1 D5:1 D5:1 C5:2'],
+    ['Happy Birthday', 300, 'G4:.75 G4:.25 A4:1 G4:1 C5:1 B4:2 G4:.75 G4:.25 A4:1 G4:1 D5:1 C5:2 G4:.75 G4:.25 G5:1 E5:1 C5:1 B4:1 A4:2 F5:.75 F5:.25 E5:1 C5:1 D5:1 C5:2'],
+    ['Jingle Bells', 260, 'E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4 F5:1 F5:1 F5:1.5 F5:.5 F5:1 E5:1 E5:1 E5:.5 E5:.5 E5:1 D5:1 D5:1 E5:1 D5:2 G5:2']
+  ];
+  var NAMES = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
+  function hz(n) {
+    var m = /^([A-G]#?)(\d)$/.exec(n);
+    return 440 * Math.pow(2, (NAMES[m[1]] + (+m[2] + 1) * 12 - 69) / 12);
+  }
+  function parse(song) {
+    var t = 0;
+    return song[2].split(' ').map(function (tok) {
+      var q = tok.split(':'), at = t;
+      t += parseFloat(q[1]) * song[1];
+      return { f: hz(q[0]), at: at };
+    }).concat([{ end: t }]);
+  }
+  /* A shuffled playlist: every song plays before any repeats, and never the same one twice in a row. */
+  var playlist = [], lastSong = -1;
+  function nextSong() {
+    if (!playlist.length) {
+      playlist = SONGS.map(function (x, i) { return i; });
+      for (var i = playlist.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), k = playlist[i]; playlist[i] = playlist[j]; playlist[j] = k; }
+      if (lastSong < 0) { playlist.splice(playlist.indexOf(0), 1); playlist.unshift(0); }   // the first ring is Westminster
+      else if (playlist[0] === lastSong) playlist.push(playlist.shift());
+    }
+    lastSong = playlist.shift();
+    return SONGS[lastSong];
+  }
+  var songBus = null;
+  function chime(notes) {
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try {
@@ -404,8 +442,16 @@
         master.connect(audio.destination);
       }
       if (audio.state === 'suspended') audio.resume();
-      var t = audio.currentTime + 0.04;
-      notes.forEach(function (f, i) { strike(audio, f, t + i * gap / 1000); });
+      var now = audio.currentTime;
+      if (songBus) {                                       // a new song fades the last one out
+        var old = songBus;
+        old.gain.setTargetAtTime(0, now, 0.08);
+        setTimeout(function () { old.disconnect(); }, 900);
+      }
+      songBus = audio.createGain();
+      songBus.connect(master);
+      var t = now + 0.04;
+      notes.forEach(function (n) { if (n.f) strike(audio, n.f, t + n.at / 1000, songBus); });
     } catch (e) { /* no audio here; the bells still swing */ }
   }
   function pulse() {
@@ -414,16 +460,32 @@
     rings.appendChild(r);
     setTimeout(function () { r.remove(); }, 2600);
   }
+  var songLabel = $('[data-cp-song]'), labelTimer = 0;
   function ring(withSound, strikes) {
-    var gap = withSound ? 640 : 1400;
-    var n = withSound ? 4 : strikes;
     pulseTimers.forEach(clearTimeout);
     pulseTimers = [];
-    for (var i = 0; i < n; i++) pulseTimers.push(setTimeout(pulse, i * gap));
-    if (withSound) chime([659.25, 587.33, 523.25, 392.0], gap);     // E5 D5 C5 G4
+    var total;
+    if (withSound) {
+      var song = nextSong(), notes = parse(song);
+      total = notes[notes.length - 1].end;
+      notes.forEach(function (n, i) {
+        if (n.f && (i % 2 === 0 || i === notes.length - 2)) pulseTimers.push(setTimeout(pulse, n.at));
+      });
+      chime(notes);
+      if (songLabel) {
+        songLabel.textContent = 'Now ringing: ' + song[0];
+        songLabel.classList.add('is-on');
+        clearTimeout(labelTimer);
+        labelTimer = setTimeout(function () { songLabel.classList.remove('is-on'); }, total + 1500);
+      }
+    } else {
+      var gap = 1400;
+      total = strikes * gap;
+      for (var i = 0; i < strikes; i++) pulseTimers.push(setTimeout(pulse, i * gap));
+    }
     scene.classList.add('is-ringing');
     clearTimeout(ringTimer);
-    ringTimer = setTimeout(function () { scene.classList.remove('is-ringing'); }, n * gap + 1400);
+    ringTimer = setTimeout(function () { scene.classList.remove('is-ringing'); }, total + 1400);
   }
 
   /* ---------- building the tower, stone by stone ---------- */

@@ -181,12 +181,25 @@
   }
   function totalChars(lines) { return lines.reduce(function (n, l) { return n + l.length + 1; }, 0); }
 
-  /* ---------- Cardly: particles become the word, then the screenshot ---------- */
+  /* ---------- Cardly: stardust swirls into the word, then bursts into the screenshot ---------- */
+  function glowSprite(c, d) {
+    var r = Math.round(10 * d), cv = document.createElement('canvas');
+    cv.width = cv.height = r * 2;
+    var sg = cv.getContext('2d'), gr = sg.createRadialGradient(r, r, 0, r, r, r);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.18, rgb(c, 0.95));
+    gr.addColorStop(0.45, rgb(c, 0.32));
+    gr.addColorStop(1, rgb(c, 0));
+    sg.fillStyle = gr;
+    sg.fillRect(0, 0, r * 2, r * 2);
+    return cv;
+  }
   function particles(o) {
     var E = setup(o), g = E.g, d = E.dpr;
-    var cs = Math.max(4 * d, Math.round(E.W / 100));
+    var cs = Math.max(3 * d, Math.round(E.W / 118));
     var cols = Math.ceil(E.W / cs), rows = Math.ceil(E.H / cs);
     var data = pixels(E.shot), rnd = rng(7);
+    var cx = E.X + E.W / 2, cy = E.Y + E.H * 0.52;
 
     /* Points inside the word. */
     var T = document.createElement('canvas');
@@ -201,54 +214,138 @@
     tg.fillStyle = '#fff';
     tg.fillText('Cardly', E.W / 2, E.H * 0.52);
     var td = pixels(T), pts = [];
-    var step = Math.max(2, Math.round(cs * 0.55));
+    var step = Math.max(2, Math.round(cs * 0.5));
     for (var y = 0; y < T.height; y += step) for (var x = 0; x < T.width; x += step) {
       if (td && td[(y * T.width + x) * 4 + 3] > 120) pts.push([x, y]);
     }
     if (!pts.length) pts.push([E.W / 2, E.H / 2]);
 
-    var tones = [GOLD, WHITE, VIOLET, BLUE, GOLD];
+    var tones = [GOLD, WHITE, VIOLET, BLUE, GOLD, [255, 214, 120]];
+    var sprites = tones.map(function (c) { return glowSprite(c, d); });
+    var R = Math.max(E.W, E.H);
     var ps = [];
     for (var j = 0; j < rows; j++) for (var i = 0; i < cols; i++) {
       var tp = pts[(rnd() * pts.length) | 0];
-      var a = rnd() * Math.PI * 2, r = (0.55 + rnd() * 0.55) * Math.max(E.W, E.H) * 0.62;
+      var wx = E.X + tp[0] + (rnd() - 0.5) * step, wy = E.Y + tp[1] + (rnd() - 0.5) * step;
+      var aw = Math.atan2(wy - cy, wx - cx), rw = Math.hypot(wx - cx, wy - cy);
+      var k = (rnd() * tones.length) | 0;
       ps.push({
-        sx: clamp(E.X + E.W / 2 + Math.cos(a) * r, 0, E.CW), sy: clamp(E.Y + E.H / 2 + Math.sin(a) * r * 0.7, 0, E.CH),
-        wx: E.X + tp[0] + (rnd() - 0.5) * step, wy: E.Y + tp[1] + (rnd() - 0.5) * step,
+        aw: aw, rw: rw,
+        a0: aw - (1.6 + rnd() * 2.2),                       // every particle swirls the same way in
+        r0: (0.55 + rnd() * 0.6) * R,
+        wx: wx, wy: wy,
         tx: E.X + i * cs, ty: E.Y + j * cs,
-        c0: tones[(rnd() * tones.length) | 0],
+        k: k, c0: tones[k],
         c1: colorAt(data, E.shot.width, E.shot.height, i * cs + cs / 2, j * cs + cs / 2),
-        d1: rnd() * 320,
-        d2: 1380 + clamp((i / cols) * 0.72 + rnd() * 0.28, 0, 1) * 640,
+        sz: 0.7 + rnd() * 1.1,
+        glow: rnd() < 0.34,
+        d1: 120 + rnd() * 520,                              // when it joins the swirl
+        d2: 1600 + clamp((i / cols) * 0.75 + rnd() * 0.25, 0, 1) * 700,   // when it bursts to the page
         ph: rnd() * 6.28
       });
     }
-    var END = 1380 + 640 + 620;
+    var dust = [];                                          // faint background stars
+    for (var q = 0; q < 70; q++) dust.push({ x: E.X + rnd() * E.W, y: E.Y + rnd() * E.H, s: (0.6 + rnd()) * d, ph: rnd() * 6.28 });
+
+    /* Particles draw onto their own sheet, which fades a little each frame: the trails. */
+    var sheet = document.createElement('canvas');
+    sheet.width = E.CW; sheet.height = E.CH;
+    var sh = sheet.getContext('2d');
+    var bloom = document.createElement('canvas');
+    bloom.width = Math.max(1, Math.round(E.CW / 6)); bloom.height = Math.max(1, Math.round(E.CH / 6));
+    var bg = bloom.getContext('2d');
+
+    var WORD = 1500, END = 1600 + 700 + 700 + 500;
     return run(o, function (t) {
-      clear(E);
-      backdrop(E, '#0b0e15');
+      /* fade the trails: long while swirling, short once the page forms */
+      sh.globalCompositeOperation = 'destination-out';
+      sh.fillStyle = 'rgba(0,0,0,' + (t < 1600 ? 0.2 : 0.42) + ')';
+      sh.fillRect(0, 0, E.CW, E.CH);
+
+      var add = [], over = [];
       for (var n = 0; n < ps.length; n++) {
-        var p = ps[n];
-        var e1 = outCubic(prog(t, p.d1, 760));
+        var p = ps[n], e1 = prog(t, p.d1, 1050);
         if (e1 <= 0) continue;
-        var wob = t < p.d2 ? Math.sin(t / 140 + p.ph) * cs * 0.22 : 0;
-        var x = lerp(p.sx, p.wx, e1) + wob, y = lerp(p.sy, p.wy, e1) + Math.cos(t / 170 + p.ph) * wob;
-        var e2 = inOutCubic(prog(t, p.d2, 620)), s;
+        var e = inOutCubic(e1);
+        var ang = lerp(p.a0, p.aw, e), rad = lerp(p.r0, p.rw, outCubic(e1));
+        var x = cx + Math.cos(ang) * rad, y = cy + Math.sin(ang) * rad * lerp(0.72, 1, e);   // a flattened, galaxy-like swirl
+        var shimmer = t > WORD - 200 ? Math.sin(t / 90 + p.ph) * cs * 0.18 : 0;
+        x += shimmer; y += Math.cos(t / 110 + p.ph) * shimmer;
+        var e2 = prog(t, p.d2, 700);
         if (e2 > 0) {
-          x = lerp(x, p.tx, e2);
-          y = lerp(y, p.ty, e2);
-          s = lerp(cs * 0.5, cs + 0.6, e2);
-          g.fillStyle = rgb([lerp(p.c0[0], p.c1[0], e2), lerp(p.c0[1], p.c1[1], e2), lerp(p.c0[2], p.c1[2], e2)]);
-          g.globalAlpha = 1;
+          var ee = inOutCubic(e2), kick = Math.sin(Math.PI * e2) * cs * 5.5;
+          var ox = x - cx, oy = y - cy, ol = Math.hypot(ox, oy) || 1;
+          x = lerp(x, p.tx, ee) + ox / ol * kick;
+          y = lerp(y, p.ty, ee) + oy / ol * kick;
+          (ee < 0.55 ? add : over).push([p, x, y, ee]);
         } else {
-          s = cs * 0.5;
-          g.fillStyle = rgb(p.c0);
-          g.globalAlpha = 0.35 + e1 * 0.65;
+          add.push([p, x, y, 0, 0.35 + 0.65 * e1]);
         }
-        g.fillRect(x, y, s, s);
+      }
+      /* glowing motes, added light on light */
+      sh.globalCompositeOperation = 'lighter';
+      var dot = Math.max(1, 1.3 * d);
+      for (var a1 = 0; a1 < add.length; a1++) {
+        var q1 = add[a1], pp = q1[0];
+        var tw2 = 0.55 + 0.45 * Math.sin(t / 120 + pp.ph);
+        var al = (q1[4] == null ? 1 - q1[3] * 0.6 : q1[4]) * tw2;
+        if (pp.glow) {                                        // one in three glows
+          var sz = cs * pp.sz * 0.95;
+          sh.globalAlpha = al * 0.42;
+          sh.drawImage(sprites[pp.k], q1[1] - sz, q1[2] - sz, sz * 2, sz * 2);
+        } else {                                              // the rest are fine specks
+          sh.globalAlpha = al * 0.7;
+          sh.fillStyle = rgb(pp.c0);
+          sh.fillRect(q1[1], q1[2], dot, dot);
+        }
+      }
+      /* settled pixels take the screenshot's colours */
+      sh.globalCompositeOperation = 'source-over';
+      for (var b1 = 0; b1 < over.length; b1++) {
+        var q2 = over[b1], p2 = q2[0], f = (q2[3] - 0.55) / 0.45;
+        sh.globalAlpha = 1;
+        sh.fillStyle = rgb([lerp(p2.c0[0], p2.c1[0], f), lerp(p2.c0[1], p2.c1[1], f), lerp(p2.c0[2], p2.c1[2], f)]);
+        var s2 = lerp(cs * 0.55, cs + 0.6, f);
+        sh.fillRect(q2[1], q2[2], s2, s2);
+      }
+      sh.globalAlpha = 1;
+
+      clear(E);
+      backdrop(E, '#05070d');
+      g.save();
+      g.beginPath(); g.rect(E.X, E.Y, E.W, E.H); g.clip();
+      for (var u = 0; u < dust.length; u++) {                // twinkling stardust
+        var dd = dust[u];
+        g.globalAlpha = (0.15 + 0.35 * (0.5 + 0.5 * Math.sin(t / 260 + dd.ph))) * (1 - prog(t, 2000, 600));
+        g.fillStyle = '#c9d4ff';
+        g.fillRect(dd.x, dd.y, dd.s, dd.s);
       }
       g.globalAlpha = 1;
-      fadeShot(E, prog(t, END - 260, 260));
+      g.restore();
+      g.save();
+      g.beginPath(); g.rect(E.X, E.Y, E.W, E.H); g.clip();       // everything stays inside the window
+      g.drawImage(sheet, 0, 0);
+      /* bloom: a small blurred copy added back on top */
+      bg.clearRect(0, 0, bloom.width, bloom.height);
+      bg.drawImage(sheet, 0, 0, bloom.width, bloom.height);
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.3 * (1 - prog(t, 2300, 500));
+      g.imageSmoothingEnabled = true;
+      g.drawImage(bloom, 0, 0, E.CW, E.CH);
+      g.globalAlpha = 1;
+      g.restore();
+      g.globalCompositeOperation = 'lighter';
+      /* a shockwave as the word locks in */
+      var sw = prog(t, WORD, 900);
+      if (sw > 0 && sw < 1) {
+        g.strokeStyle = rgb(GOLD, 0.55 * (1 - sw));
+        g.lineWidth = (2 + 6 * (1 - sw)) * d;
+        g.beginPath();
+        g.ellipse(cx, cy, outCubic(sw) * E.W * 0.6, outCubic(sw) * E.H * 0.55, 0, 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.globalCompositeOperation = 'source-over';
+      fadeShot(E, prog(t, END - 380, 380));
       return t < END;
     });
   }
