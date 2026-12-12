@@ -401,8 +401,10 @@
     ['Pachelbel’s Canon', 560, 'F#5:1 E5:1 D5:1 C#5:1 B4:1 A4:1 B4:1 C#5:1 D5:1 C#5:1 B4:1 A4:1 G4:1 F#4:1 G4:1 E4:1 D4:2'],
     ['Greensleeves', 260, 'A4:1 C5:2 D5:1 E5:1.5 F5:.5 E5:1 D5:2 B4:1 G4:1.5 A4:.5 B4:1 C5:2 A4:1 A4:1.5 G#4:.5 A4:1 B4:2 G#4:1 E4:3'],
     ['Amazing Grace', 300, 'D4:1 G4:2 B4:.5 G4:.5 B4:2 A4:1 G4:2 E4:1 D4:2 D4:1 G4:2 B4:.5 G4:.5 B4:2 A4:1 D5:4'],
-    ['Twinkle, Twinkle, Little Star', 340, 'C5:1 C5:1 G5:1 G5:1 A5:1 A5:1 G5:2 F5:1 F5:1 E5:1 E5:1 D5:1 D5:1 C5:2'],
-    ['Happy Birthday', 300, 'G4:.75 G4:.25 A4:1 G4:1 C5:1 B4:2 G4:.75 G4:.25 A4:1 G4:1 D5:1 C5:2 G4:.75 G4:.25 G5:1 E5:1 C5:1 B4:1 A4:2 F5:.75 F5:.25 E5:1 C5:1 D5:1 C5:2'],
+    ['Toccata and Fugue in D minor (Bach)', 400, 'A5:.25 G5:.25 A5:2.5 G5:.25 F5:.25 E5:.25 D5:.25 C#5:1 D5:2.5 A4:.25 G4:.25 A4:2.5 E4:.5 F4:.5 C#4:.5 D4:3'],
+    ['Funeral March (Chopin)', 420, 'A#4:1 A#4:.75 A#4:.25 A#4:2 C#5:1 C5:.75 C5:.25 A#4:1 A#4:.75 A4:.25 A#4:3'],
+    ['Dies Irae', 380, 'F5:1 E5:1 F5:1 D5:1 E5:1 C5:1 D5:2 F4:1 E4:1 F4:1 D4:1 E4:1 C4:1 D4:3'],
+    ['In the Hall of the Mountain King (Grieg)', 230, 'B4:1 C#5:1 D5:1 E5:1 F#5:1 D5:1 F#5:2 F5:1 C#5:1 F5:2 E5:1 C5:1 E5:2 B4:1 C#5:1 D5:1 E5:1 F#5:1 D5:1 F#5:1 B5:1 A5:1 F#5:1 D5:1 F#5:1 A5:3'],
     ['Jingle Bells', 260, 'E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4 F5:1 F5:1 F5:1.5 F5:.5 F5:1 E5:1 E5:1 E5:.5 E5:.5 E5:1 D5:1 D5:1 E5:1 D5:2 G5:2']
   ];
   var NAMES = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
