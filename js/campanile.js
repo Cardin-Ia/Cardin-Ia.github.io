@@ -376,8 +376,8 @@
   }
 
   /* ---------- the bells ---------- */
-  var audio = null, master = null, ringTimer = 0, pulseTimers = [];
-  function strike(ctx, freq, when, out) {
+  var audio = null, master = null, ringTimer = 0, pulseTimers = new Set();
+  function strike(ctx, freq, when, out, level) {
     // A bell's partials: hum, prime, minor third, fifth, nominal and a few bright overtones.
     [[0.5, 0.42, 3.6], [1, 0.7, 2.8], [1.183, 0.38, 2.2], [1.506, 0.22, 1.8], [2, 0.42, 1.5], [2.514, 0.12, 0.9], [3.011, 0.1, 0.7], [4.166, 0.05, 0.45]]
       .forEach(function (p) {
@@ -385,7 +385,7 @@
         o.type = 'sine';
         o.frequency.value = freq * p[0];
         g.gain.setValueAtTime(0.0001, when);
-        g.gain.exponentialRampToValueAtTime(p[1], when + 0.006);
+        g.gain.exponentialRampToValueAtTime(p[1] * level, when + 0.006);
         g.gain.exponentialRampToValueAtTime(0.0001, when + p[2]);
         o.connect(g);
         g.connect(out || master);
@@ -393,7 +393,187 @@
         o.stop(when + p[2] + 0.05);
       });
   }
-  /* [title, beat in ms, melody, optional bass]. Both parts use "note:beats ...". */
+
+  /* Scores use note:beats, with one beat by default and a dash for a rest.
+     Each song has a title, beat in ms, lead and optional bass and counterline. */
+  function repeatPhrase(phrase, count) {
+    return (phrase + ' ').repeat(count).trim();
+  }
+
+  function tookHerToTheO() {
+    // Two-bar piano figures. The bass changes to C under the fourth note.
+    var riff = 'B4 G5 F#5 B4 C5 F#5 E5 C5';
+    var turn = 'B4 G5 F#5 B4 C5 C5 E5 C5';
+    var echo = 'B4 G5 F#5 B4 C5 F#5 F#5 E5';
+    var answer = 'B4 G5 F#5 B4 C5 F#5 E5:.5 D5:.5 C5';
+    var space = 'B4:2 F#5 B4 C5:2 E5 C5';
+    var fall = 'B4 G5 F#5 B4 C5 E5 D5 C5';
+    var low = 'B3 G4 F#4 B3 C4 F#4 E4 C4';
+    var refrain = [riff, turn, riff, echo, riff, turn, answer, riff].join(' ');
+
+    var lead = [
+      [riff, echo, riff, turn].join(' '),                       // Intro
+      refrain,
+      [space, riff, turn, echo, low, space, riff, answer, riff, turn, fall, echo].join(' '),
+      refrain,
+      [riff, echo, space, turn, low, riff, turn, fall, space, low, riff, echo,
+        answer, turn, riff, space, fall, 'B4 G5 F#5 B4 C5 E5 -:2'].join(' '),
+      refrain,
+      [riff, turn, echo, fall, space, low, 'B3 G4 F#4 B3 C4:2 E4 C4', 'B3:3'].join(' ')
+    ].join(' ');
+
+    var bass = 'E3:1.5 E3 E3:.5 C3:2 C3:2.5 C3:.5';
+    var half = 'E3:3 C3:5';
+    var drop = 'E3:1.5 E3:1.5 C3:2 -:3';
+    var hookBass = repeatPhrase([bass, bass, bass, drop].join(' '), 2);
+    var bassLine = [
+      '-:16', half, drop, hookBass,
+      half, bass, drop, half, repeatPhrase(bass, 3), drop, bass, half, bass, drop,
+      hookBass,
+      repeatPhrase([bass, half, bass, drop].join(' '), 4), bass, 'E3:3 C3:2 -:3',
+      hookBass,
+      bass, drop, repeatPhrase(half, 3), '-:16 E3:3'
+    ].join(' ');
+
+    // A quieter bell follows the rap cadence, picking up two beats before the piano resets.
+    var hook = [
+      'G4 D4 C4 B3 B3:.5 B3:.5 B3 C4:.5 C4:.5 D4:.5 E4:.5',
+      'F#4:.5 G4:.5 B3 C4 B3 C4 E4 B3 D4',
+      'B3:.5 B3:.5 D4:.5 D4:.5 B3 D4:.5 B3:.5 F#4 B3 C4:.5 C4:.5 B3',
+      'D4:.5 D4:.5 C4 C4 D4 C4 B3:.5 A3:.5 B3:.5 D4:.5 C4',
+      'E4:.5 E4:.5 E4 B3 B3 G4:.5 G4:.5 B3 C4 B3:.5 D4:.5',
+      'G4:.5 F#4:.5 B3 C4 B3 D4 F#4 C4 D4',
+      'C4:.5 B3:.5 D4:.5 E4:.5 E4 B3:.5 B3:.5 A3 B3 C4:.5 C4:.5 B3',
+      'B3 C4:.5 C4:.5 C4 D4 C4 B3:.5 A3:.5 C4:.5 D4:.5 B3'
+    ].join(' ');
+    var verseOne = [
+      'E4:.5 D4:.5 D4:.5 E4:.5 A3:1.5 D4:.5 C4 E4 C4:.5 C4:.5 G4:.5 E4:.5',
+      'C4 D4:.5 D4:.5 F#4 B3 C4 D4:.5 F#4:.5 A4:.5 G4:.5 B3',
+      'G4:.5 D4:.5 B3 A3 C4:.5 D4:.5 C4 G4:1.5 C4:.5 B3',
+      'D4:.5 D4:.5 G4 C4 B3:.5 C4:.5 C4 A3 B3 C4:.5 A3:.5',
+      'G4:.5 C4:.5 B3:.5 B3:.5 D4 C4:.5 C4:.5 B3 D4 C4:.5 B3:.5 E4',
+      '-:.5 C4:.5 B3:.5 C4:.5 B3 C4 C4:.5 B3:.5 B3:.5 C4:.5 C4:.5 C4:.5 B3',
+      '-:.5 B3:.5 B3 F#4 B3:.5 C4:.5 C4 B3 B3:.5 D4:.5 B3',
+      'D4 B3 A3 B3:.5 C4:.5 C4:.5 B3:.5 C4:.5 G4:.5 A3 B3',
+      'D4 E4 B3 A3:.5 B3:.5 B3 F#4 B3:.5 C4:.5 B3:.5 C4:.5',
+      'C4 C4:.5 B3:.5 B3:.5 G4:.5 A3:.5 B3:.5 B3 B3:.5 A3:.5 C4 E4',
+      'B3 B3:.5 B3:.5 G4:.5 B3:.5 C4 C4:.5 E4:.5 D4 B3:.5 B3:.5 C4',
+      'D4:.5 B3:.5 E4 C4:.5 G4:.5 F#4:.5 B3:.5 C4 B3:.5 C4:.5 E4 -'
+    ].join(' ');
+    var verseTwo = [
+      'A3 G3:.5 E4:.5 B3 B3:.5 C4:.5 B3:.5 B3:.5 C4 B3 F#4:.5 B3:.5',
+      'A3:.5 B3:.5 C4 B3 B3:.5 C4:.5 D4 B3 E4 F#4',
+      '-:.5 B3:.5 D4:.5 C4:.5 E4 B3:.5 B3:.5 C4 B3 - B3:.5 B3:.5',
+      'B3 B3:.5 A3:.5 B3 A3:.5 B3:.5 B3:.5 B3:.5 F#4 B3:.5 C4:.5 B3',
+      'E4 G4:.5 F#4:.5 E4 B3 C4:.5 B3:.5 B3 B3:.5 C4:.5 B3',
+      'B3 B3:.5 G4:.5 B3 - B3:.5 B3:.5 B3 B3:.5 B3:.5 C4',
+      'B3:.5 B3:.5 D4 G4 E4 B3 A3:.5 B3:.5 C4 D4',
+      'D4:.5 E4:.5 G4 E4 C4:.5 B3:.5 A3 B3 C4 -',
+      'C4:1.5 E4:.5 E4 F#4 G4:2 F#4 E4',
+      'E4:.5 G4:.5 B3 C4:.5 D4:.5 B3 C4 E4:.5 D4:.5 C4 B3',
+      'G4 B3:.5 B3:.5 D4 B3:.5 A3:.5 C4 D4 C4:.5 B3:.5 A3',
+      'A3 B3 C4:.5 E4:.5 F#4 E4 D4:.5 C4:.5 D4 -',
+      'B3:.5 C4:.5 B3 G4:1.5 E4:.5 D4 C4 B3:.5 A3:.5 B3',
+      'E4:.5 E4:.5 F#4 G4 B3 C4:.5 C4:.5 E4 F#4 E4',
+      'E4 D4:.5 B3:.5 B3 C4 B3:1.5 A3:.5 B3 G3',
+      'B3 G4 F#4:.5 E4:.5 B3 C4 - E4:.5 D4:.5 C4',
+      'C4:.5 D4:.5 E4 F#4:.5 G4:.5 E4 D4:.5 D4:.5 E4 C4 B3',
+      'G4 E4 D4 B3:.5 C4:.5 B3:2 -:2'
+    ].join(' ');
+    var tag = 'C4 B3:.5 A3:.5 B3:.5 D4:.5 C4 B3:2 -:2';
+    var voice = ['-:30', hook, verseOne, hook, verseTwo, hook,
+      tag, '-:8', tag, 'G4 D4 C4 B3:2 -:3', tag, '-:21'].join(' ');
+    return ['Took Her to the O (King Von)', 60000 / 160, lead, bassLine, voice];
+  }
+
+  function loveSosa() {
+    // Open with the vocal pickup, then give the spoken intro to the lower bells.
+    var pickup = 'G4 F#4:.5 E4:.375 F#4:1.125 E4 F#4';
+    var down = 'G4:.5 F#4:.5 E4:.5 F#4:.5 E4 D4';
+    var up = 'G4:.5 G4:.5 E4:.5 F#4:.5 E4 F#4';
+    var reply = 'G4:.5 G4:.5 E4:.5 F#4:.5 E4 D4';
+    var intro = [
+      pickup, down, up,
+      'B3:2 D4 F#4 E4:2 D4 B3',
+      'B3 D4 B3:2 G3:2 B3:2',
+      'F#4 E4:2 D4 B3 D4:.5 E4:.5 F#4:2',
+      'G4:2 F#4 E4 D4:2 B3:2',
+      'B3 B3:.5 D4:.5 F#4 E4 D4:2 F#4:2',
+      'G4 F#4 E4:.5 D4:.5 B3 D4 E4 B3:2',
+      'D4:2 F#4 E4:.5 F#4:.5 B4:2 A4 F#4',
+      'G4:1.5 F#4:.5 E4 D4 G4 F#4 E4:2',
+      'B3:.5 B3:.5 D4 F#4:2 B3 D4 E4 F#4',
+      'G4:2 B4:1.5 A4:.5 G4 F#4 E4 D4',
+      'B4 F#4 B4 D5:2 E5:.5 D5:.5 B4 F#4',
+      'G4 B4 D5:2 C#5 B4 G4:2',
+      'B4 F#4:.5 B4:.5 D5 E5 F#5:2 E5 D5',
+      'G4 B4 G4:.5 B4:.5 D5 E5 D5 C#5:2',
+      'F#4 B4 D5 F#5:2 E5 D5 B4',
+      'G4 D5:.5 B4:.5 G4 B4 F#4 G4 E4:2',
+      'G4:.5 F#4:.5 E4:.5 F#4:.5 E4 D4 G4 F#4 E4 F#4',
+      'G4 G4:.5 F#4:.5 E4 F#4 E4 D4 B3 -'
+    ].join(' ');
+
+    // Each chorus spans sixteen bars. The last response leaves room for the pickup.
+    var hook = [
+      pickup, down, up, reply,
+      'G4 F#4:.5 F#4:.5 E4 F#4', 'G4:.5 G4:.5 F#4:.5 F#4:.5 E4 D4',
+      'G4:.5 G4:.5 F#4:.5 E4:.5 E4 G4', reply,
+      'A4:.5 F#4:.5 F#4 E4 G4', 'F#4:.5 E4:.5 F#4:.5 F#4:.5 E4 D4',
+      'G4 G4:.5 F#4:.5 E4 G4', 'G4:.5 G4:.5 F#4:.5 F#4:.5 E4 D4',
+      'A4:.5 G4:.5 E4:.5 F#4:.5 E4 B4', up,
+      'G4:.5 G4:.5 G4:.5 F#4:.5 E4:.5 F#4:.5 G4',
+      'G4:.5 F#4:.5 E4:.5 F#4:.5 E4:.5 D4:.5'
+    ].join(' ');
+    var verseOne = [
+      'D4 G4 F#4:.5 E4:.5 F#4 E4 G4 F#4:2',
+      'E4:.5 F#4:.5 G4 E4 F#4 D4 B3:.5 D4:.5 E4 D4',
+      'B3 D4 F#4:.5 F#4:.5 E4 G4:.5 G4:.5 F#4 E4 D4',
+      'E4 F#4 D4:.5 F#4:.5 E4 C#4 G4:.5 F#4:.5 E4 D4',
+      'D4 F#4:.5 E4:.5 F#4 E4 B3 G4:.5 F#4:.5 F#4:.5 E4:.5 D4',
+      'D4 G4:.5 F#4:.5 E4:.5 F#4:.5 E4 B4 G4:.5 F#4:.5 F#4 E4',
+      'D4:.5 F#4:.5 G4 F#4 E4 G4 B4 G4:.5 F#4:.5 E4',
+      'B4 G4:.5 F#4:.5 F#4:.5 F#4:.5 E4 G4:.5 D4:.5 G4 A4:.5 F#4:.5 E4',
+      'D4:.5 E4:.5 G4 E4:.5 F#4:.5 E4 F#4 A4:.5 F#4:.5 F#4 E4',
+      'D4 B3:.5 G4:.5 G4:.5 E4:.5 F#4 E4 F#4 B4:.5 G4:.5 E4',
+      'D4 A4 F#4:.5 B4:.5 F#4 E4:.5 F#4:.5 B4 A4:.5 F#4:.5 E4',
+      'C#4 A4:.5 E4:.5 F#4:.5 F#4:.5 B3 D4 A4:.5 F#4:.5 E4:.5 F#4:.5 E4'
+    ].join(' ');
+    var verseTwo = [
+      'D4 G4:.5 F#4:.5 E4:.5 F#4:.5 E4 B3 D4 F#4 E4',
+      'D4:.5 E4:.5 G4 F#4 E4 G4:.5 G4:.5 F#4:.5 F#4:.5 E4 D4',
+      'B3 F#4 G4:.5 A4:.5 B4 A4:.5 G4:.5 E4:.5 F#4:.5 E4:2',
+      'D4 G4:.5 G4:.5 F#4 E4 B4:.5 G4:.5 F#4 E4 D4',
+      'E4 F#4:.5 G4:.5 F#4:.5 E4:.5 D4 B3 D4:.5 F#4:.5 G4 E4',
+      'D4:.5 D4:.5 G4 F#4:.5 E4:.5 F#4 E4 B4:.5 A4:.5 F#4 E4',
+      'B3:.5 D4:.5 E4 F#4:.5 G4:.5 A4:.5 B4:.5 G4 F#4:.5 E4:.5 F#4 D4',
+      'G4:.5 F#4:.5 E4:.5 F#4:.5 E4:.5 D4:.5 B3 G4:.5 G4:.5 F#4:.5 E4:.5 D4 -'
+    ].join(' ');
+    var outro = [
+      up, down, 'G4:2 F#4 E4 D4:2 B3:2',
+      'F#4 E4 D4:2 B3:2 G3:2', 'G3 B3 D4:2 B3:4.5'
+    ].join(' ');
+
+    // The bass drops to B three beats into the hook. Leave more space in the verses.
+    var bass = 'G3:3 B2:3 B2:3 G3:2 B2:1.5 B2:1.5 B2:2';
+    var sparse = 'G3:3 B2:6 G3:2 B2:5';
+    var hookBass = repeatPhrase(bass, 4);
+    var keys = '-:1 D5 B4 F#4:1.5 B4:.5 D5:2 B4';
+    var keysG = '- G4 B4 D5:1.5 B4:.5 G4:2 D5';
+    var chimes = [keysG, keys, '-:2 D5 B4 -:2 F#5 E5', '- G4:2 D5 B4 G4 -:2'].join(' ');
+    var hookKeys = [chimes, keysG, keys, '-:2 B4 D5 F#5:2 E5 D5', 'G4:2 B4 D5 -:2 B4:2'].join(' ');
+
+    return ['Love Sosa (Chief Keef)', 60000 / 132,
+      [intro, hook, verseOne, hook, verseTwo, hook, outro].join(' '),
+      [bass, repeatPhrase(sparse, 4), '-:13', repeatPhrase(bass, 4),
+        hookBass, repeatPhrase([sparse, bass].join(' '), 3),
+        hookBass, repeatPhrase([bass, sparse].join(' '), 2),
+        hookBass, sparse, 'G3:3 B2:6 G3:3 B2:4.5'].join(' '),
+      ['-:13', '-:16', chimes, '-:16', keys, keysG, chimes, keys, keysG, '-:16',
+        hookKeys, chimes, '-:32', chimes, hookKeys, '-:16', chimes, keysG, keys,
+        hookKeys, keysG, keys, '-:16.5'].join(' ')];
+  }
+
   var SONGS = [
     ['Westminster Quarters', 520, 'G#5:1 F#5:1 E5:1 B4:2 E5:1 G#5:1 F#5:1 B4:2 E5:1 F#5:1 G#5:1 E5:2 G#5:1 E5:1 F#5:1 B4:2 B4:1 F#5:1 G#5:1 E5:3'],
     ['Ode to Joy', 330, 'E5:1 E5:1 F5:1 G5:1 G5:1 F5:1 E5:1 D5:1 C5:1 C5:1 D5:1 E5:1 E5:1.5 D5:.5 D5:2 E5:1 E5:1 F5:1 G5:1 G5:1 F5:1 E5:1 D5:1 C5:1 C5:1 D5:1 E5:1 D5:1.5 C5:.5 C5:2'],
@@ -405,14 +585,8 @@
     ['Funeral March (Chopin)', 420, 'A#4:1 A#4:.75 A#4:.25 A#4:2 C#5:1 C5:.75 C5:.25 A#4:1 A#4:.75 A4:.25 A#4:3'],
     ['Dies Irae', 380, 'F5:1 E5:1 F5:1 D5:1 E5:1 C5:1 D5:2 F4:1 E4:1 F4:1 D4:1 E4:1 C4:1 D4:3'],
     ['In the Hall of the Mountain King (Grieg)', 230, 'B4:1 C#5:1 D5:1 E5:1 F#5:1 D5:1 F#5:2 F5:1 C#5:1 F5:2 E5:1 C5:1 E5:2 B4:1 C#5:1 D5:1 E5:1 F#5:1 D5:1 F#5:1 B5:1 A5:1 F#5:1 D5:1 F#5:1 A5:3'],
-    ['Took Her to the O (King Von)', 375, 'B4:1 G5:1 F#5:1 B4:1 C5:1 F#5:1 E5:1 C5:1 B4:1 G5:1 F#5:1 B4:1 C5:1 C5:1 E5:1 C5:1 B4:1 G5:1 F#5:1 B4:1 C5:1 F#5:1 E5:1 C5:1 B4:2'],
-    // The chorus starts three beats before the first low B.
-    ['Love Sosa (Chief Keef)', 60000 / 132,
-      'G4:1 F#4:.5 E4:.375 F#4:1.125 E4:1 F#4:1 ' +
-      'G4:.5 F#4:.5 E4:.5 F#4:.5 E4:1 D4:1 ' +
-      'G4:.5 G4:.5 E4:.5 F#4:.5 E4:1 F#4:1 ' +
-      'G4:.5 G4:.5 E4:.5 F#4:.5 E4:1 D4:2',
-      'G3:3 B2:3 B2:3 G3:2 B2:1.5 B2:1.5 B2:2 G3:2'],
+    tookHerToTheO(),
+    loveSosa(),
     ['Jingle Bells', 260, 'E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4 F5:1 F5:1 F5:1.5 F5:.5 F5:1 E5:1 E5:1 E5:.5 E5:.5 E5:1 D5:1 D5:1 E5:1 D5:2 G5:2']
   ];
   var NAMES = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
@@ -420,13 +594,24 @@
     var m = /^([A-G]#?)(\d)$/.exec(n);
     return 440 * Math.pow(2, (NAMES[m[1]] + (+m[2] + 1) * 12 - 69) / 12);
   }
-  function parse(part, beat) {
-    var t = 0;
-    return part.split(' ').map(function (tok) {
-      var q = tok.split(':'), at = t;
-      t += parseFloat(q[1]) * beat;
-      return { f: hz(q[0]), at: at };
-    }).concat([{ end: t }]);
+  function parse(song) {
+    var notes = [], duration = 0;
+    var levels = [1, 0.55, 0.42];   // Lead, bass, counterline
+    song.slice(2).forEach(function (part, voice) {
+      var beats = 0, strikes = 0;
+      part.split(' ').forEach(function (token) {
+        var q = token.split(':');
+        if (q[0] !== '-') {
+          notes.push({ f: hz(q[0]), at: beats * song[1] / 1000, level: levels[voice],
+            pulse: voice === 0 && strikes++ % 2 === 0 });
+        }
+        beats += q.length === 1 ? 1 : Number(q[1]);
+      });
+      duration = Math.max(duration, beats * song[1] / 1000);
+      if (voice === 0) notes[notes.length - 1].pulse = true;
+    });
+    notes.sort(function (a, b) { return a.at - b.at; });
+    return { notes: notes, duration: duration };
   }
   /* A shuffled playlist: every song plays before any repeats, and never the same one twice in a row. */
   var playlist = [], lastSong = -1;
@@ -446,8 +631,9 @@
     lastSong = playlist.shift();
     return SONGS[lastSong];
   }
-  var songBus = null;
-  function chime(notes, bass) {
+  var songLabel = $('[data-cp-song]'), stopBtn = $('[data-cp-stop]'), progress = $('[data-cp-progress]');
+  var songBus = null, playing = false;
+  function startAudio() {
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try {
@@ -458,56 +644,91 @@
         master.connect(audio.destination);
       }
       if (audio.state === 'suspended') audio.resume();
-      var now = audio.currentTime;
-      if (songBus) {                                       // a new song fades the last one out
-        var old = songBus;
-        old.gain.setTargetAtTime(0, now, 0.08);
-        setTimeout(function () { old.disconnect(); }, 900);
-      }
       songBus = audio.createGain();
       songBus.connect(master);
-      var t = now + 0.04;
-      notes.forEach(function (n) { if (n.f) strike(audio, n.f, t + n.at / 1000, songBus); });
-      if (bass) {
-        var low = audio.createGain();
-        low.gain.value = 0.55;
-        low.connect(songBus);
-        bass.forEach(function (n) { if (n.f) strike(audio, n.f, t + n.at / 1000, low); });
-      }
-    } catch (e) { /* no audio here; the bells still swing */ }
+    } catch (e) { songBus = null; }   // The bells can still swing without audio.
   }
+
   function pulse() {
     if (!rings) return;
     var r = document.createElement('i');
     rings.appendChild(r);
     setTimeout(function () { r.remove(); }, 2600);
   }
-  var songLabel = $('[data-cp-song]'), labelTimer = 0;
-  function ring(withSound, strikes) {
-    pulseTimers.forEach(clearTimeout);
-    pulseTimers = [];
-    var total;
-    if (withSound) {
-      var song = nextSong(), notes = parse(song[2], song[1]);
-      total = notes[notes.length - 1].end;
-      notes.forEach(function (n, i) {
-        if (n.f && (i % 2 === 0 || i === notes.length - 2)) pulseTimers.push(setTimeout(pulse, n.at));
-      });
-      chime(notes, song[3] && parse(song[3], song[1]));
-      if (songLabel) {
-        songLabel.textContent = 'Now ringing: ' + song[0];
-        songLabel.classList.add('is-on');
-        clearTimeout(labelTimer);
-        labelTimer = setTimeout(function () { songLabel.classList.remove('is-on'); }, total + 1500);
-      }
-    } else {
-      var gap = 1400;
-      total = strikes * gap;
-      for (var i = 0; i < strikes; i++) pulseTimers.push(setTimeout(pulse, i * gap));
-    }
-    scene.classList.add('is-ringing');
+  function pulseAfter(delay) {
+    var id = setTimeout(function () {
+      pulseTimers.delete(id);
+      pulse();
+    }, delay);
+    pulseTimers.add(id);
+  }
+
+  function stopRinging() {
+    playing = false;
     clearTimeout(ringTimer);
-    ringTimer = setTimeout(function () { scene.classList.remove('is-ringing'); }, total + 1400);
+    pulseTimers.forEach(clearTimeout);
+    pulseTimers.clear();
+    if (songBus) {
+      var old = songBus;
+      songBus = null;
+      old.gain.setTargetAtTime(0, audio.currentTime, 0.04);
+      setTimeout(function () { old.disconnect(); }, 400);
+    }
+    scene.classList.remove('is-ringing');
+    if (stopBtn) {
+      if (document.activeElement === stopBtn && ringBtn) ringBtn.focus({ preventScroll: true });
+      stopBtn.hidden = true;
+    }
+    if (songLabel) songLabel.classList.remove('is-on');
+    if (progress) progress.textContent = '';
+  }
+  if (stopBtn) stopBtn.addEventListener('click', stopRinging);
+
+  function mmss(seconds) {
+    return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  }
+
+  function ring(withSound, strikes) {
+    if (!withSound && playing) return;   // An hourly toll must not cut a song short.
+    stopRinging();
+    scene.classList.add('is-ringing');
+    if (!withSound) {
+      for (var i = 0; i < strikes; i++) pulseAfter(i * 1400);
+      ringTimer = setTimeout(stopRinging, (strikes + 1) * 1400);
+      return;
+    }
+
+    playing = true;
+    var song = nextSong(), score = parse(song), next = 0, lastSecond = -1;
+    if (songLabel) {
+      songLabel.textContent = 'Now ringing: ' + song[0];
+      songLabel.classList.add('is-on');
+    }
+    if (stopBtn) stopBtn.hidden = false;
+    startAudio();
+
+    // Schedule just ahead of the audio clock. Skipping a long cover only leaves
+    // a small number of already scheduled bells on the fading bus.
+    function clock() { return songBus ? audio.currentTime : performance.now() / 1000; }
+    var start = clock() + 0.04;
+    var length = Math.round(score.duration);
+    function schedule() {
+      var elapsed = clock() - start;
+      if (elapsed >= score.duration + 1.4) { stopRinging(); return; }
+      while (next < score.notes.length && score.notes[next].at < elapsed + 2) {
+        var note = score.notes[next++], delay = note.at - elapsed;
+        if (delay < -0.05) continue;     // Skip missed strikes after a sleeping tab.
+        if (songBus) strike(audio, note.f, start + note.at, songBus, note.level);
+        if (note.pulse) pulseAfter(Math.max(0, delay * 1000));
+      }
+      var second = Math.max(0, Math.min(length, Math.floor(elapsed)));
+      if (progress && length >= 60 && second !== lastSecond) {
+        progress.textContent = mmss(second) + ' / ' + mmss(length);
+        lastSecond = second;
+      }
+      ringTimer = setTimeout(schedule, 200);
+    }
+    schedule();
   }
 
   /* ---------- building the tower, stone by stone ---------- */

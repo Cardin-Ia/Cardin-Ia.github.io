@@ -767,8 +767,10 @@
           <p class="sr-only" id="cp-desc">Sather Tower, 307 feet tall, with a 61-bell carillon. The sky, sun, moon, fog and clock follow the real time in Berkeley; use the time slider to move through the day.</p>
           <div class="cp-actions">
             <button type="button" class="cp-btn" data-cp-ring data-cursor="plays a song"><svg class="icon"><use href="#i-bell"/></svg>Ring the bells</button>
+            <button type="button" class="cp-btn cp-btn--ghost cp-stop" data-cp-stop hidden aria-label="Stop the bells" title="Stop the bells" data-cursor="stop"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg></button>
             <button type="button" class="cp-btn cp-btn--ghost" data-cp-now hidden data-cursor="back to live time"><svg class="icon"><use href="#i-replay"/></svg>Back to now</button>
             <span class="cp-song" data-cp-song aria-live="polite"></span>
+            <span class="cp-progress" data-cp-progress></span>
           </div>
         </figcaption>
         <div class="cp-timeline" data-cursor="drag through the day">

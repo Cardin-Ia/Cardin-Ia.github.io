@@ -1183,6 +1183,9 @@ kbd {
 .cp-btn--ghost { background: rgba(255, 255, 255, 0.12); color: #fff; border: 1px solid rgba(255, 255, 255, 0.22); box-shadow: none; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .cp-btn--ghost:hover { background: rgba(255, 255, 255, 0.2); }
 .cp-btn[hidden] { display: none; }
+.cp-stop { width: 36px; padding: 0; justify-content: center; }
+.cp-progress { font: 500 12px/1.3 var(--f-mono); color: var(--gold-2); font-variant-numeric: tabular-nums; }
+.cp-progress:empty { display: none; }
 
 .cp-timeline { left: clamp(20px, 3vw, 34px); right: clamp(20px, 3vw, 34px); bottom: 14px; z-index: 6; cursor: auto; --rise: 29%; --set: 71%; --live: 0.5; }
 .cp-timeline input {
@@ -1227,6 +1230,12 @@ kbd {
 }
 @media (max-width: 420px) {
   .cp-ticks span:nth-child(2), .cp-ticks span:nth-child(4) { visibility: hidden; }
+}
+@media (max-width: 380px) {
+  .cp-ui { padding: 12px; }
+  .cp-actions { gap: 6px; margin-top: 12px; }
+  .cp-btn[data-cp-ring] { padding: 0 8px; }
+  .cp-btn[data-cp-ring] .icon { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cp-stars b, .cp-shimmer, .cp-glint, .cp-fog i, .cp-lights circle.r, .cp-dot { animation: none !important; }
