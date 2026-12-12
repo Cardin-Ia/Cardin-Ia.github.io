@@ -393,7 +393,7 @@
         o.stop(when + p[2] + 0.05);
       });
   }
-  /* Songs the carillon can play: [title, beat in ms, "note:beats ..."]. All public domain. */
+  /* Songs the carillon can play: [title, beat in ms, "note:beats ..."]. */
   var SONGS = [
     ['Westminster Quarters', 520, 'G#5:1 F#5:1 E5:1 B4:2 E5:1 G#5:1 F#5:1 B4:2 E5:1 F#5:1 G#5:1 E5:2 G#5:1 E5:1 F#5:1 B4:2 B4:1 F#5:1 G#5:1 E5:3'],
     ['Ode to Joy', 330, 'E5:1 E5:1 F5:1 G5:1 G5:1 F5:1 E5:1 D5:1 C5:1 C5:1 D5:1 E5:1 E5:1.5 D5:.5 D5:2 E5:1 E5:1 F5:1 G5:1 G5:1 F5:1 E5:1 D5:1 C5:1 C5:1 D5:1 E5:1 D5:1.5 C5:.5 C5:2'],
@@ -405,6 +405,8 @@
     ['Funeral March (Chopin)', 420, 'A#4:1 A#4:.75 A#4:.25 A#4:2 C#5:1 C5:.75 C5:.25 A#4:1 A#4:.75 A4:.25 A#4:3'],
     ['Dies Irae', 380, 'F5:1 E5:1 F5:1 D5:1 E5:1 C5:1 D5:2 F4:1 E4:1 F4:1 D4:1 E4:1 C4:1 D4:3'],
     ['In the Hall of the Mountain King (Grieg)', 230, 'B4:1 C#5:1 D5:1 E5:1 F#5:1 D5:1 F#5:2 F5:1 C#5:1 F5:2 E5:1 C5:1 E5:2 B4:1 C#5:1 D5:1 E5:1 F#5:1 D5:1 F#5:1 B5:1 A5:1 F#5:1 D5:1 F#5:1 A5:3'],
+    ['Took Her to the O (King Von)', 375, 'B4:1 G5:1 F#5:1 B4:1 C5:1 F#5:1 E5:1 C5:1 B4:1 G5:1 F#5:1 B4:1 C5:1 C5:1 E5:1 C5:1 B4:1 G5:1 F#5:1 B4:1 C5:1 F#5:1 E5:1 C5:1 B4:2'],
+    ['Love Sosa (Chief Keef)', 455, 'E5:.5 G5:.5 F#5:.5 E5:.5 E5:1 F#5:1 G5:.5 F#5:.5 E5:.5 F#5:.5 E5:1 D5:1 G5:.5 F#5:.5 E5:.5 F#5:.5 E5:1 F#5:1 G5:.5 F#5:.5 E5:.5 F#5:.5 E5:1 D5:1 G5:1 E5:.5 F#5:.5 E5:1 B4:2'],
     ['Jingle Bells', 260, 'E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4 F5:1 F5:1 F5:1.5 F5:.5 F5:1 E5:1 E5:1 E5:.5 E5:.5 E5:1 D5:1 D5:1 E5:1 D5:2 G5:2']
   ];
   var NAMES = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
