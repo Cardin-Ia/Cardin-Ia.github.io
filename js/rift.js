@@ -322,7 +322,7 @@
       el.focus({ preventScroll: true });
       if (done) done();
     }
-    if (reducedMotion.matches || dist < window.innerHeight * 1.25 || !window.requestAnimationFrame) {
+    if (document.documentElement.classList.contains('no-rift') || reducedMotion.matches || dist < window.innerHeight * 1.25 || !window.requestAnimationFrame) {
       window.scrollTo({ top: y, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
       arrive();
       return;
@@ -407,7 +407,7 @@
     var el = id ? document.getElementById(id) : null;
     if (!el) return;
     var dist = Math.abs(scrollTarget(el) - window.pageYOffset);
-    if (reducedMotion.matches || dist < window.innerHeight * 1.25) return;   // the browser's smooth scroll is fine
+    if (document.documentElement.classList.contains('no-rift') || reducedMotion.matches || dist < window.innerHeight * 1.25) return;   // the browser's smooth scroll is fine
     e.preventDefault();
     jump(el, function () {
       if (history.pushState) history.pushState(null, '', '#' + id);

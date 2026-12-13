@@ -621,29 +621,37 @@
       for (var i = playlist.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), k = playlist[i]; playlist[i] = playlist[j]; playlist[j] = k; }
       if (lastSong < 0) {
         // A link can cue the first ring by title. Otherwise start with Westminster.
-        var title = new URLSearchParams(window.location.search).get('bell');
-        var first = SONGS.findIndex(function (song) { return song[0].split(' (')[0] === title; });
-        if (first < 0) first = 0;
+        var first = selected;
         playlist.splice(playlist.indexOf(first), 1);
         playlist.unshift(first);
       } else if (playlist[0] === lastSong) playlist.push(playlist.shift());
     }
     lastSong = playlist.shift();
-    return SONGS[lastSong];
+    return lastSong;
   }
   var songLabel = $('[data-cp-song]'), stopBtn = $('[data-cp-stop]'), progress = $('[data-cp-progress]');
   var songBus = null, playing = false;
-  function startAudio() {
+  var cue = new URLSearchParams(location.search).get('bell');
+  var volume = 0.75, selected = Math.max(0, SONGS.findIndex(function(song){
+    return song[0].split(' (')[0] === cue;
+  }));
+  var tracks = SONGS.map(function(song){return Object.assign(parse(song),{title:song[0]});});
+  var offset = 0, started = 0, repeat = false, shuffle = false;
+  function clock() { return songBus ? audio.currentTime : performance.now()/1000; }
+  function position() { return playing ? Math.max(0, Math.min(tracks[selected].duration, clock()-started)) : offset; }
+  function changed(){ document.dispatchEvent(new Event('carillon')); }
+  function startAudio(manual) {
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try {
       if (!audio) {
         audio = new AC();
         master = audio.createGain();
-        master.gain.value = 0.12;
+        master.gain.value = volume * 0.16;
         master.connect(audio.destination);
       }
       if (audio.state === 'suspended') audio.resume();
+      if (manual) return;
       songBus = audio.createGain();
       songBus.connect(master);
     } catch (e) { songBus = null; }   // The bells can still swing without audio.
@@ -663,7 +671,8 @@
     pulseTimers.add(id);
   }
 
-  function stopRinging() {
+  function stopRinging(silent) {
+    offset = 0;
     playing = false;
     clearTimeout(ringTimer);
     pulseTimers.forEach(clearTimeout);
@@ -681,6 +690,7 @@
     }
     if (songLabel) songLabel.classList.remove('is-on');
     if (progress) progress.textContent = '';
+    if(silent !== true) changed();
   }
   if (stopBtn) stopBtn.addEventListener('click', stopRinging);
 
@@ -688,9 +698,9 @@
     return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
   }
 
-  function ring(withSound, strikes) {
-    if (!withSound && playing) return;   // An hourly toll must not cut a song short.
-    stopRinging();
+  function ring(withSound, strikes, index, at) {
+    if (!withSound && (playing || offset)) return;   // An hourly toll must not cut a song short.
+    stopRinging(true);
     scene.classList.add('is-ringing');
     if (!withSound) {
       for (var i = 0; i < strikes; i++) pulseAfter(i * 1400);
@@ -699,9 +709,13 @@
     }
 
     playing = true;
-    var song = nextSong(), score = parse(song), next = 0, lastSecond = -1;
+    if (index == null) selected = nextSong();
+    else { selected = lastSong = index; playlist = playlist.filter(function(i){return i!==index;}); }
+    var score = tracks[selected], next = 0, lastSecond = -1;
+    offset = at || 0;
+    while(next < score.notes.length && score.notes[next].at < offset) next++;
     if (songLabel) {
-      songLabel.textContent = 'Now ringing: ' + song[0];
+      songLabel.textContent = 'Now ringing: ' + score.title;
       songLabel.classList.add('is-on');
     }
     if (stopBtn) stopBtn.hidden = false;
@@ -709,12 +723,17 @@
 
     // Schedule just ahead of the audio clock. Skipping a long cover only leaves
     // a small number of already scheduled bells on the fading bus.
-    function clock() { return songBus ? audio.currentTime : performance.now() / 1000; }
-    var start = clock() + 0.04;
+    var start = started = clock() + 0.04 - offset;
+    changed();
     var length = Math.round(score.duration);
     function schedule() {
       var elapsed = clock() - start;
-      if (elapsed >= score.duration + 1.4) { stopRinging(); return; }
+      if (elapsed >= score.duration + (repeat || shuffle ? 0 : 1.4)) {
+        if(repeat) ring(true,0,selected);
+        else if(shuffle) ring(true);
+        else stopRinging();
+        return;
+      }
       while (next < score.notes.length && score.notes[next].at < elapsed + 2) {
         var note = score.notes[next++], delay = note.at - elapsed;
         if (delay < -0.05) continue;     // Skip missed strikes after a sleeping tab.
@@ -766,7 +785,7 @@
   /* ---------- input ---------- */
   var drag = null;
   scene.addEventListener('pointerdown', function (e) {
-    if (e.button !== 0 || e.target.closest('button, input, a, .cp-ui')) return;
+    if (e.button !== 0 || e.target.closest('button, input, a, .cp-ui, #tower-live')) return;
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, m: minutes, moved: false, tower: !!e.target.closest('[data-cp-tower]'), type: e.pointerType };
   });
   window.addEventListener('pointermove', function (e) {
@@ -853,14 +872,38 @@
   reduce.addEventListener && reduce.addEventListener('change', syncLoops);
 
   var resizeRaf = 0;
-  window.addEventListener('resize', function () {
+  function scheduleLayout() {
     cancelAnimationFrame(resizeRaf);
     resizeRaf = requestAnimationFrame(layout);
-  });
+  }
+  // The mobile scene grows when its model loads or the song title wraps.
+  if ('ResizeObserver' in window) new ResizeObserver(scheduleLayout).observe(scene);
+  else window.addEventListener('resize', scheduleLayout);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
 
   window.Campanile = {
     ring: function () { ring(true); },
-    now: backToNow
+    now: backToNow,
+    sky: function(value){
+      if(value!=null){ setMode('scrub'); setMinutes(value); }
+      var m = mode === 'live' ? liveMinutes() : minutes;
+      var t = dayStart + m * 60000, sun = sunAt(t);
+      return {sun:sun, moon:moonAt(t), colors:palette(sun.alt), minutes:m, time:fmtMinutes(m), live:mode==='live'};
+    },
+    tracks:tracks,
+    get state(){return {playing:playing,index:selected,time:position(),volume:volume,repeat:repeat,shuffle:shuffle};},
+    play:function(index){ ring(true,0,index == null ? selected : index,index == null ? offset : 0); },
+    pause:function(){var t = position(); stopRinging(true); offset = t; changed();},
+    stop:stopRinging,
+    seek:function(t){ if(playing) ring(true,0,selected,t); else {offset=t;changed();} },
+    volume:function(v){ volume=v; if(master)master.gain.setTargetAtTime(v*0.16,audio.currentTime,0.02); },
+    repeat:function(){repeat=!repeat; if(repeat) shuffle=false; changed();},
+    shuffle:function(){shuffle=!shuffle; if(shuffle) repeat=false; changed();},
+    key:function(midi){startAudio(true); if(master)strike(audio,440*Math.pow(2,(midi-69)/12),audio.currentTime,master,0.75); pulse();},
+    record:function(notes){
+      var take={title:'My recording',notes:notes,duration:notes[notes.length-1].at+1.5};
+      tracks[SONGS.length]=take;
+      ring(true,0,SONGS.length);
+    }
   };
 })();

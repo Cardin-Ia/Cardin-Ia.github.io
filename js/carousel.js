@@ -162,6 +162,7 @@
     b.classList.remove('is-leaving');
     b.inert = false;
     b.classList.add('is-active');
+    root.dispatchEvent(new CustomEvent('carousel:change', { detail: { panel: b } }));
     if (motion()) {
       b.classList.add('is-entering');
       b._t = setTimeout(function () { b.classList.remove('is-entering'); }, 1500);
@@ -258,7 +259,7 @@
     if (first) sync();                                   // the slideshow can start now
     stopFx();
     stopLive(d);
-    if (!motion() || !window.Entrances || !canvas || !canvas.getContext) { goLive(d); return; }
+    if (document.documentElement.classList.contains('no-entrances') || !motion() || !window.Entrances || !canvas || !canvas.getContext) { goLive(d); return; }
     d.el.classList.add('is-waiting');
     clipFor(d);
     ready(d.img).then(function () {
@@ -354,7 +355,7 @@
   }
 
   /* ---------- the slideshow ---------- */
-  function running() { return !stopped && inView && !hover && !focusIn && !dragging && !document.hidden && entered; }
+  function running() { return !stopped && inView && !hover && !focusIn && !dragging && !document.hidden && !document.querySelector('#studio[open]') && entered; }
   var DWELL = 9500;
   function tick(now) {
     autoRaf = 0;
@@ -393,7 +394,7 @@
   pips.forEach(function (p, i) { p.addEventListener('click', function () { go(i, 'user'); }); });
 
   root.addEventListener('keydown', function (e) {
-    if (e.target.closest && e.target.closest('input, textarea')) return;
+    if (e.target.closest && e.target.closest('input, textarea, select, #playgrounds')) return;
     if (e.key === 'ArrowRight') { e.preventDefault(); go(index + 1, 'user'); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); go(index - 1, 'user'); }
   });
@@ -409,13 +410,14 @@
   root.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { hover = true; sync(); } });
   root.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') { hover = false; sync(); } });
   root.addEventListener('focusin', function (e) {
-    /* only keyboard focus pauses it; a click on a dot shouldn't stop the show */
+    /* Keep the selected project in place during keyboard navigation and demo edits. */
     var t = e.target;
-    focusIn = !!(t && t.matches && t.matches(':focus-visible'));
+    focusIn = !!(t && t.matches && t.matches(':focus-visible, #playgrounds, #playgrounds *'));
     sync();
   });
   root.addEventListener('focusout', function (e) { focusIn = !!(e.relatedTarget && root.contains(e.relatedTarget)); sync(); });
   document.addEventListener('visibilitychange', sync);
+  document.addEventListener('studiochange', sync);
 
   /* ---------- dragging and swiping ---------- */
   var down = null, eatClick = false;

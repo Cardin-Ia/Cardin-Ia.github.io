@@ -400,6 +400,7 @@
         ? { g: 'This page', i: 'i-spark', t: 'Turn the build animation back on', h: 'this device', k: 'cursors crew motion enable', run: function () { setBuildOff(false); } }
         : { g: 'This page', i: 'i-eye-off', t: 'Turn off the build animation', h: 'this device', k: 'cursors crew motion disable reduce', run: function () { setBuildOff(true); } });
     }
+    if (window.studioCommands) list.push.apply(list, window.studioCommands());
     return list;
   }
 
@@ -508,6 +509,7 @@
 
   /* ---------- keyboard ---------- */
   document.addEventListener('keydown', function (e) {
+    if (document.querySelector("#studio[open]")) return;
     var k = e.key;
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (k === 'k' || k === 'K')) {
       if (!palette) return;
@@ -720,6 +722,7 @@
     function frame(now) {
       raf = 0;
       var dt = last ? Math.min(now - last, 64) : 16;
+      if (root.classList.contains('freeze-orbit')) return;
       last = now;
       var k = 1 - Math.exp(-dt / 280);
       inc += (incGoal - inc) * k;
@@ -734,6 +737,7 @@
       if (raf || introAt < 0 || reducedMotion.matches || !onScreen || document.hidden) { last = 0; return; }
       raf = requestAnimationFrame(frame);
     }
+    document.addEventListener("orbit:resume", kick);
     function start() {
       introAt = performance.now();
       if (reducedMotion.matches) draw(introAt);

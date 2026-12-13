@@ -244,6 +244,7 @@
         ph: rnd() * 6.28
       });
     }
+    if (o.canvas) o.canvas.dataset.particles = ps.length;
     var dust = [];                                          // faint background stars
     for (var q = 0; q < 70; q++) dust.push({ x: E.X + rnd() * E.W, y: E.Y + rnd() * E.H, s: (0.6 + rnd()) * d, ph: rnd() * 6.28 });
 

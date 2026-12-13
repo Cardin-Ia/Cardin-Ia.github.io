@@ -22,15 +22,34 @@ My portfolio: who I am, what I build, where I've been and where I'm going.
 - **Command menu** (`⌘K` / `Ctrl K` or `/`): jump to a section, copy my email, open my resume or a project, ring the bells.
 - **Scroll and pointer touches.** The first screen tips away in 3D as you scroll, each section's title hands off to the next, a chapter counter rolls to the section you're in, the About text lights up word by word as you read, titles lean toward the pointer, buttons fill from where the pointer enters, and grids skew slightly with scroll speed.
 - Drag-to-select on the background, cards that lean toward the pointer, a live Berkeley clock, an animated timeline and a custom 404 page.
-- Everything that moves holds still for anyone who prefers reduced motion.
+- Reduced motion skips the build and camera transitions and starts the drawing paused.
+
+## Interactive studio
+
+Open **Explore the studio** or use the command menu. Direct links include `?studio=desk`, `?studio=tower`, `?studio=animator` and `?studio=music&bell=Love+Sosa#campanile`. Sound starts with a visitor action.
+
+- The desk and Sather Tower are procedural Three.js models. The bell display groups 61 pitches in five tiers for visibility. The tower, clock and illustrated panorama share the Berkeley time control. The weather layer uses [Open-Meteo](https://open-meteo.com/) with fixed Berkeley coordinates. If the request fails the sky still follows the local solar cycle.
+- A shared Web Audio clock drives the songbook and bell highlights. Keyboard recordings store note events for the current page visit. Collected badges stay in local storage.
+- The 21 keys in the toolbox use [Devicon](https://github.com/devicons/devicon) artwork (MIT license in `assets/skills/devicon-LICENSE.txt`), [Simple Icons](https://simpleicons.org/) and custom SVGs. The California map is drawn from the U.S. Census Bureau’s 2023 cartographic boundary files for [states](https://www2.census.gov/geo/tiger/GENZ2023/shp/cb_2023_us_state_500k.zip) and [counties](https://www2.census.gov/geo/tiger/GENZ2023/shp/cb_2023_us_county_500k.zip).
+- The Campanile loads in Education and uses a 16-frame turntable on devices without WebGL 2. Open `?studio=desk&detail=belt` for the karate uniform.
+- **Under the hood** follows the selected carousel slide. Open `?studio=cardly`, `?studio=mail` or `?studio=animator` to jump to a specific demo. Switching slides keeps the current code and settings in memory.
+- The Animator playground runs the interpreter from [my Animator project](https://github.com/Cardin-Ia/animator/tree/dcfa0a3) in a worker with a four-second execution limit. The Cardly and Cold Mail diagrams run local simulations with sample data.
+- Three.js r180 and Skulpt 1.2.0 (including its sys module) load on demand. Their notices are in `js/vendor/`. Rendered stills and object buttons keep the scenes accessible without WebGL 2.
 
 ## Stack
 
-Plain HTML, CSS and JavaScript. No framework, no build step, no dependencies beyond Google Fonts.
+Static HTML, CSS and JavaScript. GitHub Pages can serve the checked-in files directly.
 
 ```
 index.html          the page
-css/style.css       all styles
+css/style.css       portfolio styles
+css/studio.css      studio and scene controls
+js/studio.js        dialog navigation and command menu entries
+js/details.js       map, badges, inspector and Easter eggs
+js/models.js        3D models, camera and lighting
+js/music.js         songbook, visualizer and keyboard
+js/playground.js    code editor and architecture simulations
+js/ink.js           Animator canvas drawing functions
 js/crew.js          the cursor crew that builds the page
 js/site.js          navigation, command menu, selection, clock, timeline
 js/campanile.js     the live Campanile scene
