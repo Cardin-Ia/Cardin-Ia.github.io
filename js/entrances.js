@@ -1069,7 +1069,125 @@
     };
   }
 
-  var KINDS = { particles: particles, mail: mail, drawn: drawn, built: built, market: market, water: water };
+  /* ---------- Airshed: wisps rise from a valley, curl, and lift off the map ----------
+     Decoration only: cool greys, no data colours, nothing that reads as a reading or a fire. */
+  function puffSprite(c, d) {
+    var r = Math.round(28 * d), cv = document.createElement('canvas');
+    cv.width = cv.height = r * 2;
+    var sg = cv.getContext('2d'), gr = sg.createRadialGradient(r, r, 0, r, r, r);
+    gr.addColorStop(0, rgb(c, 0.55));
+    gr.addColorStop(0.4, rgb(c, 0.28));
+    gr.addColorStop(0.75, rgb(c, 0.08));
+    gr.addColorStop(1, rgb(c, 0));
+    sg.fillStyle = gr;
+    sg.fillRect(0, 0, r * 2, r * 2);
+    return cv;
+  }
+  function smoke(o) {
+    var E = setup(o), g = E.g, d = E.dpr, rnd = rng(31);
+    var X = E.X, Y = E.Y, W = E.W, H = E.H;
+    /* three ridgelines, far to near, that dip into a valley in the middle */
+    var layers = [
+      { z: 0.35, base: 0.62, amp: 0.2, col: [38, 48, 70], seed: rnd() * 9 },
+      { z: 0.65, base: 0.72, amp: 0.24, col: [24, 31, 48], seed: rnd() * 9 },
+      { z: 1, base: 0.84, amp: 0.26, col: [12, 16, 27], seed: rnd() * 9 }
+    ];
+    function ridge(L, fx) {
+      var v = Math.pow(Math.abs(fx - 0.5) * 2, 1.7);                   // high at the sides, low in the middle
+      var n = Math.sin(fx * 9 + L.seed) * 0.025 + Math.sin(fx * 23 + L.seed * 2) * 0.012;
+      return Y + H * (L.base - L.amp * v + n);
+    }
+    var tones = [[214, 222, 236], [168, 182, 206], [196, 204, 224]];
+    var sprites = tones.map(function (c) { return puffSprite(c, d); });
+    /* five wisps at different depths, each rising from behind its ridge */
+    var wisps = [];
+    var spots = [0.34, 0.46, 0.57, 0.66, 0.42];
+    for (var w = 0; w < 5; w++) {
+      var L = layers[w % 3 === 2 ? 2 : (w % 2 ? 1 : 0)], fx = spots[w];
+      wisps.push({
+        L: L, fx: fx, start: 150 + w * 170 + rnd() * 120,
+        dir: rnd() < 0.5 ? -1 : 1, ph: rnd() * 6.28, k: w % 3,
+        rise: (0.5 + rnd() * 0.2) * H * (0.55 + 0.45 * L.z),
+        size: (16 + rnd() * 8) * d * (0.45 + 0.55 * L.z)
+      });
+    }
+    var EMIT = 1500, LIFE = 2000, EVERY = 28, REVEAL = 1850, END = 3500;
+    function wispAt(wp, t) {
+      var cx = X + W * wp.fx;
+      for (var k = 0; k * EVERY < EMIT; k++) {
+        var birth = wp.start + k * EVERY, age = t - birth;
+        if (age <= 0 || age >= LIFE) continue;
+        var a = age / LIFE;
+        var by = ridge(wp.L, wp.fx) - 2 * d;
+        var y = by - wp.rise * (1 - Math.pow(1 - a, 1.8));
+        /* a gentle sway low down, wind shear higher up, then a slow curl at the top */
+        var sway = Math.sin(a * 6 + wp.ph + t / 700) * W * 0.018 * a;
+        var shear = wp.dir * a * a * W * 0.13;
+        var curl = Math.max(0, a - 0.35) / 0.65, ang = wp.ph + wp.dir * curl * 5.2 + k * 0.05;
+        var r = curl * W * 0.075 * (0.5 + 0.5 * wp.L.z);
+        var x = cx + sway + shear + Math.cos(ang) * r;
+        y += Math.sin(ang) * r * 0.6;
+        var sz = wp.size * (0.7 + a * 3.6);
+        var al = Math.sin(Math.PI * Math.min(1, a * 1.15)) * (0.3 + 0.7 * wp.L.z) * (1 - 0.75 * prog(t, REVEAL, 1500));
+        if (al <= 0.01) continue;
+        g.globalAlpha = al * 0.5;
+        g.drawImage(sprites[(wp.k + k) % 3], x - sz, y - sz, sz * 2, sz * 2);
+      }
+    }
+    return run(o, function (t) {
+      clear(E);
+      g.save();
+      g.beginPath(); g.rect(X, Y, W, H); g.clip();
+      /* night sky over the valley */
+      var sky = g.createLinearGradient(0, Y, 0, Y + H);
+      sky.addColorStop(0, '#060912'); sky.addColorStop(0.55, '#101828'); sky.addColorStop(1, '#1a2336');
+      g.fillStyle = sky; g.fillRect(X, Y, W, H);
+      /* the camera drifts a little, so the layers part: depth */
+      var drift = inOutCubic(prog(t, 0, END)) * W * 0.02;
+      var landA = 1 - prog(t, REVEAL + 300, 1100);
+      for (var li = 0; li < layers.length; li++) {
+        var Ly = layers[li];
+        g.save();
+        g.translate(-drift * Ly.z, 0);
+        /* wisps belonging behind this ridge rise first */
+        for (var wi = 0; wi < wisps.length; wi++) if (wisps[wi].L === Ly) wispAt(wisps[wi], t);
+        g.globalAlpha = landA;
+        g.fillStyle = rgb(Ly.col);
+        g.beginPath();
+        g.moveTo(X - W * 0.05, Y + H);
+        for (var sx = 0; sx <= 60; sx++) { var f = sx / 60; g.lineTo(X - W * 0.05 + f * W * 1.1, ridge(Ly, f)); }
+        g.lineTo(X + W * 1.05, Y + H);
+        g.closePath();
+        g.fill();
+        g.restore();
+      }
+      g.globalAlpha = 1;
+      /* the map shows through as the haze lifts, from the valley up */
+      var rv = prog(t, REVEAL, 1500);
+      if (rv > 0) {
+        var m = inOutCubic(rv);
+        g.globalAlpha = m;
+        g.drawImage(E.shot, X, Y);
+        var veil = g.createLinearGradient(0, Y + H, 0, Y);
+        veil.addColorStop(0, 'rgba(16, 22, 36, 0)');
+        veil.addColorStop(clamp(m, 0.001, 0.999), 'rgba(16, 22, 36, 0)');
+        veil.addColorStop(Math.min(1, m + 0.25), 'rgba(16, 22, 36, ' + (0.7 * (1 - m)) + ')');
+        g.globalAlpha = 1;
+        g.fillStyle = veil;
+        g.fillRect(X, Y, W, H);
+      }
+      if (rv > 0 && rv < 1) {                                // the last wisps thin out over the map
+        for (var wj = 0; wj < wisps.length; wj++) wispAt(wisps[wj], t);
+        g.globalAlpha = 1;
+      }
+      g.restore();
+      g.globalAlpha = 1;
+      fadeShot(E, prog(t, END - 250, 250));
+      return t < END;
+    });
+  }
+
+  var KINDS = { particles: particles, smoke: smoke, mail: mail, drawn: drawn, built: built, market: market, water: water };
   window.Entrances = {
     play: function (name, o) { return (KINDS[name] || particles)(o); },
     ripples: ripples,

@@ -404,7 +404,7 @@ export function details(open) {
   const slides = new IntersectionObserver((entries) => {
     for (const e of entries)
       if (e.isIntersecting && e.target.classList.contains('is-active')) seen.add(e.target);
-    if (seen.size === 6) earn('tour');
+    if (seen.size === document.querySelectorAll('.cpanel').length) earn('tour');
   });
   document.querySelectorAll('.cpanel').forEach((n) => slides.observe(n));
 }

@@ -964,6 +964,7 @@ kbd {
 .edu__meta { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 18px; font: 500 12.5px/1 var(--f-mono); color: var(--ink-3); }
 .edu__meta span { display: inline-flex; align-items: center; gap: 6px; }
 .edu__label { margin-top: 26px; font: 500 11.5px/1 var(--f-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
+.edu__program p { margin-top: 10px; color: var(--ink-2); font-size: 14.5px; line-height: 1.6; }
 .courses { margin-top: 12px; display: grid; gap: 8px; }
 .courses li {
   display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 12px; align-items: baseline;

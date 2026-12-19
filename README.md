@@ -10,6 +10,7 @@ My portfolio: who I am, what I build, where I've been and where I'm going.
 - **Every section has its own entrance.** Labels decode from random glyphs, paragraphs rise word by word, cards flip up, fan out like a dealt hand or swing in on a hinge, awards zoom in, and the timeline draws itself.
 - **A project carousel where every project makes its own entrance.** The projects turn on a 3D coverflow you can drag, swipe, scroll sideways, step through with the arrow keys or let play. Each one arrives in a way that fits it:
   - **Cardly:** a cloud of particles forms the word "Cardly", then morphs into the site.
+  - **Airshed:** wisps of smoke rise from a valley, curl at different depths and lift away to reveal the live air quality map.
   - **Cold Mail:** envelopes fly in, land in a grid and open into the screenshot.
   - **Animator:** its real Gleam drawing code types itself out, runs, and a pen traces the drawing before the colour floods in.
   - **MonkeyNotes:** its HTML is typed live while the page builds itself block by block.

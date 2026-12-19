@@ -27,6 +27,9 @@
   var stage = $('.carousel__stage');
   var ring = $('.carousel__ring');
   var canvas = $('.carousel__fx');
+  /* Entrances need a 2D canvas; without one every window simply shows its still screenshot. */
+  var canDraw = false;
+  try { canDraw = !!(canvas && canvas.getContext && canvas.getContext('2d')); } catch (e) { canDraw = false; }
   var label = $('[data-fx-label]');
   var countNow = $('.count__now');
   var announce = $('[data-announce]');
@@ -236,7 +239,7 @@
     };
   }
   function clearCanvas() {
-    if (!canvas) return;
+    if (!canDraw) return;
     var g = canvas.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, canvas.width, canvas.height);
@@ -259,7 +262,7 @@
     if (first) sync();                                   // the slideshow can start now
     stopFx();
     stopLive(d);
-    if (document.documentElement.classList.contains('no-entrances') || !motion() || !window.Entrances || !canvas || !canvas.getContext) { goLive(d); return; }
+    if (document.documentElement.classList.contains('no-entrances') || !motion() || !window.Entrances || !canDraw) { goLive(d); return; }
     d.el.classList.add('is-waiting');
     clipFor(d);
     ready(d.img).then(function () {
@@ -269,7 +272,9 @@
       d.el.classList.remove('is-waiting');
       d.el.classList.add('is-entering');
       fxFor = k;
-      var ctl = window.Entrances.play(d.fx, {
+      var ctl;
+      try {
+      ctl = window.Entrances.play(d.fx, {
         canvas: canvas, rect: screenRect(d), dpr: dpr, img: d.img,
         done: function () {
           if (fxCtl === ctl) fxCtl = null;
@@ -278,6 +283,12 @@
           if (k === index) goLive(d);
         }
       });
+      } catch (err) {                                     // the effect couldn't run: show the still
+        d.el.classList.remove('is-entering');
+        clearCanvas();
+        goLive(d);
+        return;
+      }
       fxCtl = ctl;
     });
   }
