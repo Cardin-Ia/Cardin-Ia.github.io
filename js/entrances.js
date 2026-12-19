@@ -1069,120 +1069,191 @@
     };
   }
 
-  /* ---------- Airshed: wisps rise from a valley, curl, and lift off the map ----------
-     Decoration only: cool greys, no data colours, nothing that reads as a reading or a fire. */
-  function puffSprite(c, d) {
-    var r = Math.round(28 * d), cv = document.createElement('canvas');
-    cv.width = cv.height = r * 2;
-    var sg = cv.getContext('2d'), gr = sg.createRadialGradient(r, r, 0, r, r, r);
-    gr.addColorStop(0, rgb(c, 0.55));
-    gr.addColorStop(0.4, rgb(c, 0.28));
-    gr.addColorStop(0.75, rgb(c, 0.08));
-    gr.addColorStop(1, rgb(c, 0));
-    sg.fillStyle = gr;
-    sg.fillRect(0, 0, r * 2, r * 2);
+  /* ---------- Airshed: moonlit smoke rises from a valley, curls, and parts over the map ----------
+     Decoration only: cool greys and moonlight, no data colours, nothing that reads as a reading or a fire. */
+  function noiseField(seed) {
+    var r = rng(seed), N = 64, grid = new Float32Array(N * N);
+    for (var i = 0; i < N * N; i++) grid[i] = r();
+    return function (x, y) {
+      var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+      var u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+      var a = grid[((yi & 63) * N + (xi & 63))], b2 = grid[((yi & 63) * N + ((xi + 1) & 63))];
+      var c = grid[(((yi + 1) & 63) * N + (xi & 63))], dd = grid[(((yi + 1) & 63) * N + ((xi + 1) & 63))];
+      return lerp(lerp(a, b2, u), lerp(c, dd, u), v);
+    };
+  }
+  /* A puff of smoke with real texture: fractal noise inside a soft round falloff. */
+  function smokeSprite(seed, d, tint, flat) {
+    var S = Math.round(80 * Math.min(d, 2)), cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    var sg = cv.getContext('2d'), img = sg.createImageData(S, S), px = img.data, n = noiseField(seed);
+    for (var y = 0; y < S; y++) for (var x = 0; x < S; x++) {
+      var nx = x / S * 6, ny = y / S * 6, f = 0, amp = 0.55, fr = 1;
+      for (var o = 0; o < 4; o++) { f += n(nx * fr + seed, ny * fr) * amp; amp *= 0.5; fr *= 2.03; }
+      var dx = (x / S - 0.5) * 2, dy = (y / S - 0.5) * 2 * (flat || 1), rr = Math.sqrt(dx * dx + dy * dy);
+      var fall = clamp(1 - rr, 0, 1); fall = fall * fall * (3 - 2 * fall);
+      var al = clamp((f - 0.32) * 1.9, 0, 1) * fall;
+      var k = (y * S + x) * 4;
+      px[k] = tint[0]; px[k + 1] = tint[1]; px[k + 2] = tint[2]; px[k + 3] = al * 255;
+    }
+    sg.putImageData(img, 0, 0);
     return cv;
   }
   function smoke(o) {
     var E = setup(o), g = E.g, d = E.dpr, rnd = rng(31);
     var X = E.X, Y = E.Y, W = E.W, H = E.H;
-    /* three ridgelines, far to near, that dip into a valley in the middle */
+    var LIT = [226, 233, 246], SHADE = [24, 32, 52], RIM = [255, 255, 255], FOG = [150, 166, 196];
+    var lit = [], shade = [], rim = [];
+    for (var v = 0; v < 3; v++) {
+      lit.push(smokeSprite(11 + v * 7, d, LIT));
+      shade.push(smokeSprite(11 + v * 7, d, SHADE));
+      rim.push(smokeSprite(11 + v * 7, d, RIM));
+    }
+    var fogSprite = smokeSprite(97, d, FOG, 2.6);
+    var moon = { x: X + W * 0.8, y: Y + H * 0.2 };
     var layers = [
-      { z: 0.35, base: 0.62, amp: 0.2, col: [38, 48, 70], seed: rnd() * 9 },
-      { z: 0.65, base: 0.72, amp: 0.24, col: [24, 31, 48], seed: rnd() * 9 },
-      { z: 1, base: 0.84, amp: 0.26, col: [12, 16, 27], seed: rnd() * 9 }
+      { z: 0.3, base: 0.6, amp: 0.2, col: [42, 54, 80], rim: 0.35, seed: rnd() * 9 },
+      { z: 0.62, base: 0.71, amp: 0.24, col: [25, 33, 52], rim: 0.5, seed: rnd() * 9 },
+      { z: 1, base: 0.84, amp: 0.27, col: [11, 15, 26], rim: 0.6, seed: rnd() * 9 }
     ];
     function ridge(L, fx) {
-      var v = Math.pow(Math.abs(fx - 0.5) * 2, 1.7);                   // high at the sides, low in the middle
-      var n = Math.sin(fx * 9 + L.seed) * 0.025 + Math.sin(fx * 23 + L.seed * 2) * 0.012;
-      return Y + H * (L.base - L.amp * v + n);
+      var vv = Math.pow(Math.abs(fx - 0.5) * 2, 1.7);
+      var nn = Math.sin(fx * 9 + L.seed) * 0.025 + Math.sin(fx * 23 + L.seed * 2) * 0.012 + Math.sin(fx * 61 + L.seed) * 0.004;
+      return Y + H * (L.base - L.amp * vv + nn);
     }
-    var tones = [[214, 222, 236], [168, 182, 206], [196, 204, 224]];
-    var sprites = tones.map(function (c) { return puffSprite(c, d); });
-    /* five wisps at different depths, each rising from behind its ridge */
-    var wisps = [];
-    var spots = [0.34, 0.46, 0.57, 0.66, 0.42];
-    for (var w = 0; w < 5; w++) {
-      var L = layers[w % 3 === 2 ? 2 : (w % 2 ? 1 : 0)], fx = spots[w];
-      wisps.push({
-        L: L, fx: fx, start: 150 + w * 170 + rnd() * 120,
-        dir: rnd() < 0.5 ? -1 : 1, ph: rnd() * 6.28, k: w % 3,
-        rise: (0.5 + rnd() * 0.2) * H * (0.55 + 0.45 * L.z),
-        size: (16 + rnd() * 8) * d * (0.45 + 0.55 * L.z)
-      });
+    var stars = [];
+    for (var q = 0; q < 90; q++) stars.push({ x: X + rnd() * W, y: Y + rnd() * H * 0.55, s: (0.5 + rnd() * 1.1) * d, ph: rnd() * 6.28 });
+    var wisps = [], spots = [0.33, 0.45, 0.56, 0.66, 0.41, 0.6];
+    for (var w = 0; w < 6; w++) {
+      var L = layers[[0, 1, 2, 1, 0, 2][w]];
+      wisps.push({ L: L, fx: spots[w], start: 120 + w * 150 + rnd() * 100, dir: rnd() < 0.5 ? -1 : 1, ph: rnd() * 6.28,
+        rise: (0.52 + rnd() * 0.2) * H * (0.5 + 0.5 * L.z), size: (15 + rnd() * 7) * d * (0.42 + 0.58 * L.z), spin: (rnd() - 0.5) * 1.6 });
     }
-    var EMIT = 1500, LIFE = 2000, EVERY = 28, REVEAL = 1850, END = 3500;
-    function wispAt(wp, t) {
+    var fogs = [];
+    for (var fq = 0; fq < 9; fq++) fogs.push({ L: layers[fq % 3], fx: rnd(), sp: (0.01 + rnd() * 0.02) * (rnd() < 0.5 ? -1 : 1), w: (0.35 + rnd() * 0.3) * W });
+
+    /* the scene draws to its own layer, so the map can show through a widening opening */
+    var scene = document.createElement('canvas');
+    scene.width = E.CW; scene.height = E.CH;
+    var sc = scene.getContext('2d');
+    var EMIT = 1600, LIFE = 2100, EVERY = 30, REVEAL = 2000, END = 3900;
+
+    function puffs(c, wp, t, fade) {
       var cx = X + W * wp.fx;
+      var depthFade = 0.35 + 0.65 * wp.L.z;                      // far wisps sink into the haze
       for (var k = 0; k * EVERY < EMIT; k++) {
         var birth = wp.start + k * EVERY, age = t - birth;
         if (age <= 0 || age >= LIFE) continue;
-        var a = age / LIFE;
-        var by = ridge(wp.L, wp.fx) - 2 * d;
-        var y = by - wp.rise * (1 - Math.pow(1 - a, 1.8));
-        /* a gentle sway low down, wind shear higher up, then a slow curl at the top */
+        var a = age / LIFE, by = ridge(wp.L, wp.fx) - 2 * d;
+        var lift = t > REVEAL ? Math.pow(prog(t, REVEAL, 1600), 1.6) * H * 0.25 : 0;
+        var y = by - wp.rise * (1 - Math.pow(1 - a, 1.8)) - lift;
         var sway = Math.sin(a * 6 + wp.ph + t / 700) * W * 0.018 * a;
         var shear = wp.dir * a * a * W * 0.13;
         var curl = Math.max(0, a - 0.35) / 0.65, ang = wp.ph + wp.dir * curl * 5.2 + k * 0.05;
         var r = curl * W * 0.075 * (0.5 + 0.5 * wp.L.z);
         var x = cx + sway + shear + Math.cos(ang) * r;
         y += Math.sin(ang) * r * 0.6;
-        var sz = wp.size * (0.7 + a * 3.6);
-        var al = Math.sin(Math.PI * Math.min(1, a * 1.15)) * (0.3 + 0.7 * wp.L.z) * (1 - 0.75 * prog(t, REVEAL, 1500));
+        var sz = wp.size * (0.8 + a * 3.8);
+        var al = Math.sin(Math.PI * Math.min(1, a * 1.15)) * depthFade * fade;
         if (al <= 0.01) continue;
-        g.globalAlpha = al * 0.5;
-        g.drawImage(sprites[(wp.k + k) % 3], x - sz, y - sz, sz * 2, sz * 2);
+        var rot = wp.ph + k * 1.7 + a * wp.spin * 3;             // every puff turns as it rises: it billows
+        var vi = k % 3;
+        c.save();
+        c.translate(x, y); c.rotate(rot);
+        c.globalAlpha = al * 0.5;                                  // its shadow side, away from the moon
+        c.drawImage(shade[vi], -sz * 0.9, -sz * 0.75, sz * 2, sz * 2);
+        c.globalAlpha = al * 0.46;
+        c.drawImage(lit[vi], -sz, -sz, sz * 2, sz * 2);
+        c.restore();
+        /* a moonlit rim on the side facing the moon */
+        var mx = moon.x - x, my = moon.y - y, ml = Math.hypot(mx, my) || 1;
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.translate(x + mx / ml * sz * 0.35, y + my / ml * sz * 0.35); c.rotate(rot);
+        c.globalAlpha = al * 0.1 * (1 - wp.L.z * 0.3);
+        c.drawImage(rim[vi], -sz * 0.7, -sz * 0.7, sz * 1.4, sz * 1.4);
+        c.restore();
       }
     }
+
     return run(o, function (t) {
-      clear(E);
-      g.save();
-      g.beginPath(); g.rect(X, Y, W, H); g.clip();
-      /* night sky over the valley */
-      var sky = g.createLinearGradient(0, Y, 0, Y + H);
-      sky.addColorStop(0, '#060912'); sky.addColorStop(0.55, '#101828'); sky.addColorStop(1, '#1a2336');
-      g.fillStyle = sky; g.fillRect(X, Y, W, H);
-      /* the camera drifts a little, so the layers part: depth */
-      var drift = inOutCubic(prog(t, 0, END)) * W * 0.02;
-      var landA = 1 - prog(t, REVEAL + 300, 1100);
+      var c = sc;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.globalAlpha = 1;
+      c.globalCompositeOperation = 'source-over';
+      c.clearRect(0, 0, E.CW, E.CH);
+      /* night sky, stars and a haloed moon */
+      var sky = c.createLinearGradient(0, Y, 0, Y + H);
+      sky.addColorStop(0, '#04070f'); sky.addColorStop(0.5, '#0d1526'); sky.addColorStop(1, '#1c2740');
+      c.fillStyle = sky; c.fillRect(X, Y, W, H);
+      for (var si = 0; si < stars.length; si++) {
+        var st = stars[si];
+        c.globalAlpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t / 300 + st.ph));
+        c.fillStyle = '#dbe4ff'; c.fillRect(st.x, st.y, st.s, st.s);
+      }
+      c.globalAlpha = 1;
+      var halo = c.createRadialGradient(moon.x, moon.y, 0, moon.x, moon.y, W * 0.22);
+      halo.addColorStop(0, 'rgba(215, 226, 255, 0.35)'); halo.addColorStop(0.12, 'rgba(190, 205, 245, 0.16)'); halo.addColorStop(1, 'rgba(190, 205, 245, 0)');
+      c.fillStyle = halo; c.fillRect(X, Y, W, H);
+      c.fillStyle = '#eef2ff'; c.beginPath(); c.arc(moon.x, moon.y, W * 0.018, 0, Math.PI * 2); c.fill();
+
+      /* the camera pushes in slowly; nearer layers move more, which gives the depth */
+      var push = inOutCubic(prog(t, 0, END));
+      var zoom = 1 + push * 0.06, ocx = X + W * 0.5, ocy = Y + H * 0.7;
       for (var li = 0; li < layers.length; li++) {
         var Ly = layers[li];
-        g.save();
-        g.translate(-drift * Ly.z, 0);
-        /* wisps belonging behind this ridge rise first */
-        for (var wi = 0; wi < wisps.length; wi++) if (wisps[wi].L === Ly) wispAt(wisps[wi], t);
-        g.globalAlpha = landA;
-        g.fillStyle = rgb(Ly.col);
-        g.beginPath();
-        g.moveTo(X - W * 0.05, Y + H);
-        for (var sx = 0; sx <= 60; sx++) { var f = sx / 60; g.lineTo(X - W * 0.05 + f * W * 1.1, ridge(Ly, f)); }
-        g.lineTo(X + W * 1.05, Y + H);
-        g.closePath();
-        g.fill();
-        g.restore();
+        c.save();
+        c.translate(ocx, ocy); c.scale(1 + (zoom - 1) * Ly.z, 1 + (zoom - 1) * Ly.z); c.translate(-ocx, -ocy);
+        c.translate(-push * W * 0.025 * Ly.z, push * H * 0.01 * Ly.z);
+        for (var wi = 0; wi < wisps.length; wi++) if (wisps[wi].L === Ly) puffs(c, wisps[wi], t, 1);
+        /* the ridge, lit along its top edge by the moon */
+        c.globalAlpha = 1;
+        var rg = c.createLinearGradient(0, Y + H * (Ly.base - Ly.amp), 0, Y + H);
+        rg.addColorStop(0, rgb(Ly.col.map(function (v2) { return v2 * 1.25; })));
+        rg.addColorStop(1, rgb(Ly.col.map(function (v2) { return v2 * 0.6; })));
+        c.fillStyle = rg;
+        c.beginPath();
+        c.moveTo(X - W * 0.1, Y + H * 1.1);
+        for (var sx = 0; sx <= 90; sx++) { var f = sx / 90; c.lineTo(X - W * 0.1 + f * W * 1.2, ridge(Ly, -0.083 + f * 1.166)); }
+        c.lineTo(X + W * 1.1, Y + H * 1.1);
+        c.closePath(); c.fill();
+        c.strokeStyle = 'rgba(200, 215, 255, ' + (0.18 * Ly.rim) + ')';
+        c.lineWidth = 1.2 * d;
+        c.beginPath();
+        for (var sx2 = 0; sx2 <= 90; sx2++) { var f2 = sx2 / 90, yy = ridge(Ly, -0.083 + f2 * 1.166); if (sx2) c.lineTo(X - W * 0.1 + f2 * W * 1.2, yy); else c.moveTo(X - W * 0.1, yy); }
+        c.stroke();
+        /* low fog drifting along the valley floor in front of the ridge */
+        for (var fi = 0; fi < fogs.length; fi++) {
+          var fg = fogs[fi];
+          if (fg.L !== Ly) continue;
+          var fx2 = ((fg.fx + fg.sp * t / 1000) % 1 + 1) % 1, fxp = X - W * 0.2 + fx2 * W * 1.4;
+          var fy = ridge(Ly, clamp((fxp - X) / W, 0, 1)) + H * 0.03;
+          c.globalAlpha = 0.22 * (0.5 + 0.5 * Ly.z);
+          c.drawImage(fogSprite, fxp - fg.w / 2, fy - fg.w * 0.16, fg.w, fg.w * 0.38);
+        }
+        c.restore();
       }
-      g.globalAlpha = 1;
-      /* the map shows through as the haze lifts, from the valley up */
-      var rv = prog(t, REVEAL, 1500);
+
+      /* compose: the map underneath, the scene parting over it from the valley outward */
+      clear(E);
+      var rv = prog(t, REVEAL, 1700);
+      if (rv > 0) g.drawImage(E.shot, X, Y);
       if (rv > 0) {
-        var m = inOutCubic(rv);
-        g.globalAlpha = m;
-        g.drawImage(E.shot, X, Y);
-        var veil = g.createLinearGradient(0, Y + H, 0, Y);
-        veil.addColorStop(0, 'rgba(16, 22, 36, 0)');
-        veil.addColorStop(clamp(m, 0.001, 0.999), 'rgba(16, 22, 36, 0)');
-        veil.addColorStop(Math.min(1, m + 0.25), 'rgba(16, 22, 36, ' + (0.7 * (1 - m)) + ')');
-        g.globalAlpha = 1;
-        g.fillStyle = veil;
-        g.fillRect(X, Y, W, H);
+        var m = inOutCubic(rv), R = Math.hypot(W, H) * 0.75;
+        var cut = c.createRadialGradient(X + W * 0.5, Y + H * 0.66, R * Math.max(0, m - 0.25), X + W * 0.5, Y + H * 0.66, R * m + 1);
+        cut.addColorStop(0, 'rgba(0,0,0,1)'); cut.addColorStop(1, 'rgba(0,0,0,0)');
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.globalAlpha = 1;
+        c.globalCompositeOperation = 'destination-out';
+        c.fillStyle = cut; c.fillRect(X, Y, W, H);
+        c.globalCompositeOperation = 'source-over';
       }
-      if (rv > 0 && rv < 1) {                                // the last wisps thin out over the map
-        for (var wj = 0; wj < wisps.length; wj++) wispAt(wisps[wj], t);
-        g.globalAlpha = 1;
-      }
+      g.save();
+      g.beginPath(); g.rect(X, Y, W, H); g.clip();
+      g.drawImage(scene, 0, 0);
       g.restore();
       g.globalAlpha = 1;
-      fadeShot(E, prog(t, END - 250, 250));
+      fadeShot(E, prog(t, END - 260, 260));
       return t < END;
     });
   }
