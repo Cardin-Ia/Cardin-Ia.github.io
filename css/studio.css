@@ -1974,10 +1974,6 @@ html:has(#studio[open]) {
   align-items: center;
   justify-content: space-between;
 }
-.toolbox__bar span {
-  font: 11px var(--f-mono);
-  color: var(--ink-2);
-}
 .key-detail {
   display: flex;
   align-items: center;
@@ -2192,4 +2188,134 @@ html:has(#studio[open]) {
   .chapter__rule {
     display: none;
   }
+}
+
+/* Toolbox and the shared cardin.py terminal */
+.toolbox__hint {
+  margin-top: 5px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.toolbox__status {
+  position: sticky;
+  top: calc(var(--nav-h) + 8px);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 0;
+  background: #111826;
+  box-shadow: 0 0 0 5px #111826;
+  border-radius: 6px;
+  font: 12px/1.5 var(--f-mono);
+  overflow-wrap: anywhere;
+}
+.toolbox__status button,
+.demo-controls :is(button, select, input[type=number]),
+.demo-controls summary {
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: #152034;
+  color: var(--ink);
+  font: 500 13px/1.25 var(--f-sans);
+  padding: 8px 10px;
+  min-height: 36px;
+  max-width: 100%;
+  cursor: pointer;
+}
+.toolbox__status button {
+  flex: none;
+  color: var(--gold-2);
+  border-color: #fdb51566;
+}
+#toolbox .skill-key { scroll-margin-top: 66px; }
+#skill-editor { container-type: inline-size; }
+#skill-editor .code-window__bar { gap: 8px; }
+#skill-file { overflow-wrap: anywhere; line-height: 1.3; }
+#skill-reset { padding: 6px 8px; color: var(--ink-2); }
+#run-py { margin-left: 0; white-space: nowrap; }
+#skill-editor button:enabled:hover,
+#skill-editor summary:hover,
+.toolbox__status button:hover { border-color: var(--gold); color: var(--gold-2); }
+#skill-editor :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+#skill-editor .code-window__body:focus-visible { outline-offset: -3px; }
+#terminal { overflow-wrap: anywhere; }
+.demo-label {
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1.4;
+  margin-bottom: 8px;
+}
+.demo-controls,
+.demo-controls label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  color: var(--ink);
+  white-space: normal;
+}
+.demo-controls input { accent-color: var(--gold); cursor: pointer; }
+.demo-controls input[type=checkbox] { width: 18px; height: 18px; margin: 8px 0; }
+.demo-controls input[type=number] { width: 110px; font-size: 16px; cursor: text; }
+.demo-controls button:disabled { opacity: .55; cursor: default; }
+.demo-controls details { width: 100%; }
+.demo-controls details p, .demo-result:not(:empty) { margin-top: 10px; }
+.demo-result .decks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 6px;
+  max-width: 100%;
+}
+.demo-result .decks span, .demo-map span {
+  text-align: center;
+  background: #173148;
+  border: 1px solid #416280;
+  border-radius: 6px;
+  padding: 3px;
+}
+.demo-map {
+  display: grid;
+  place-items: center;
+  height: 86px;
+  border-radius: 8px;
+  background: #152a38 url('../assets/skills/monitor-grid.svg') center / 165% 220%;
+  font-size: 20px;
+  color: white;
+}
+.demo-map.air { box-shadow: inset 0 0 40px 14px #f8aa4566; }
+.demo-map span {
+  background: #09121e;
+  font-size: 12px;
+  padding: 3px 8px;
+  transform: translateY(-19px);
+  position: relative;
+}
+.demo-map span::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% + 14px) auto auto calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 0 4px #fdb51544;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .demo-map { transition: background-position .4s ease; }
+}
+@container (max-width: 375px) {
+  #skill-editor .dots { gap: 4px; }
+  #skill-editor .dots i { width: 8px; height: 8px; }
+  #skill-editor .code-window__bar { padding: 10px; gap: 6px; }
+  #skill-editor .code-window__lang { min-height: 34px; }
+  #skill-editor #terminal { padding: 12px; }
+  .toolbox__status { font-size: 11px; }
+  .demo-controls select { font-size: 16px; }
+}
+@container (max-width: 310px) {
+  #skill-editor:has(.demo-controls) .dots { display: none; }
 }

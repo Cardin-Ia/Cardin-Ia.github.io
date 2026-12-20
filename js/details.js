@@ -1,3 +1,5 @@
+import { demos, mountDemo } from './toolbox.js';
+
 const $ = (s) => document.querySelector(s),
   root = document.documentElement,
   bells = window.Campanile;
@@ -110,11 +112,11 @@ async function forecast() {
   }
 }
 let python;
-function runPython() {
+function pythonRunner() {
   const btn = $('#run-py'),
     term = $('#terminal'),
     source = $('pre.code code').textContent;
-  btn.onclick = async () => {
+  return async (signal) => {
     btn.disabled = true;
     term.hidden = false;
     term.textContent = '$ python cardin.py\n';
@@ -127,6 +129,7 @@ function runPython() {
         document.head.append(s);
       });
       await python;
+      if (signal.aborted) return;
       let out = '';
       Sk.configure({ __future__: Sk.python3, output: (s) => (out += s) });
       Sk.importMainWithBody(
@@ -137,16 +140,18 @@ function runPython() {
         false,
       );
       for (const ch of out) {
+        if (signal.aborted) return;
         term.textContent += ch;
         if (!reduced.matches) await new Promise((r) => setTimeout(r, 14));
       }
-      earn('python');
+      if (!signal.aborted) earn('python');
     } catch (e) {
-      term.textContent += 'Couldn’t load Python. Please retry.';
       python = null;
+      if (signal.aborted) return;
+      term.textContent += 'Couldn’t load Python. Please retry.';
       console.error(e);
     } finally {
-      btn.disabled = false;
+      if (!signal.aborted) btn.disabled = false;
     }
   };
 }
@@ -360,7 +365,6 @@ function retro() {
   } else $('#retro-exit')?.remove();
 }
 export function details(open) {
-  runPython();
   route();
   toolbox();
   document.addEventListener('studio:weather', forecast);
@@ -414,8 +418,45 @@ function toolbox() {
   const display = board.querySelector('.key-detail');
   const keys = [...board.querySelectorAll('.skill-key')];
   const current = () => board.querySelector('[aria-pressed=true]');
+  const editor = $('#skill-editor');
+  const code = editor.querySelector('code');
+  const gutter = editor.querySelector('ol');
+  const terminal = $('#terminal');
+  const action = $('#run-py');
+  const runPython = pythonRunner();
+  // Keep the actual intro nodes, including the original hand-highlighted spans.
+  const intro = [...code.childNodes];
+  const lines = [...gutter.children];
+  const status = board.querySelector('.toolbox__status');
+  let scope = new AbortController();
+  action.onclick = () => runPython(scope.signal);
+  $('#skill-reset').onclick = () => show(keys[0]);
+  status.querySelector('button').onclick = () => {
+    editor.focus({ preventScroll: true });
+    editor.scrollIntoView({ block: 'start' });
+  };
+
   function show(key) {
-    if (!key || key === current()) return;
+    scope.abort();
+    scope = new AbortController();
+    const demo = demos[key.getAttribute('aria-label')];
+    $('#skill-file').textContent = demo.file;
+    status.querySelector('span').textContent = 'Loaded: ' + demo.file;
+    terminal.replaceChildren();
+    terminal.hidden = true;
+    action.disabled = false;
+    action.textContent = demo.action;
+    action.removeAttribute('title');
+    if (demo === demos.Python) {
+      code.replaceChildren(...intro);
+      gutter.replaceChildren(...lines);
+      terminal.setAttribute('role', 'status');
+      action.onclick = () => runPython(scope.signal);
+    } else {
+      terminal.removeAttribute('role');
+      mountDemo(demo, { code, gutter, terminal, action, signal: scope.signal });
+    }
+    editor.querySelector('.code-window__body').scrollLeft = 0;
     current().setAttribute('aria-pressed', false);
     key.setAttribute('aria-pressed', true);
     display.style.setProperty('--led', key.style.getPropertyValue('--led'));
@@ -427,7 +468,7 @@ function toolbox() {
       logo.animate([{ transform: 'rotateY(70deg) scale(.6)' }, { transform: 'none' }], { duration: 230 });
   }
   keys.forEach((key, i) => {
-    key.addEventListener('focus', () => show(key));
+    key.setAttribute('aria-controls', editor.id);
     key.addEventListener('click', () => {
       show(key);
       if (!reduced.matches)
@@ -436,9 +477,6 @@ function toolbox() {
           .animate([{ translate: '0 4px' }, { translate: '0 -3px' }, { translate: '0 0' }], {
             duration: 260,
           });
-    });
-    key.addEventListener('pointerenter', (e) => {
-      if (e.pointerType === 'mouse') show(key);
     });
     key.addEventListener('pointermove', (e) => {
       if (reduced.matches || e.pointerType !== 'mouse') return;

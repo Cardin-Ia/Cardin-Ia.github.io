@@ -310,13 +310,14 @@
         </div>
 
         <aside class="about__side" aria-label="Snapshot and toolbox">
-          <div class="code-window" data-build data-select>
+          <div class="code-window" id="skill-editor" role="region" aria-labelledby="skill-file" tabindex="-1" data-build data-select>
             <div class="code-window__bar">
               <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="code-window__name">cardin.py</span>
+              <span class="code-window__name" id="skill-file">cardin.py</span>
+              <button class="code-window__lang" id="skill-reset" title="Restore cardin.py">Reset</button>
               <button class="code-window__lang" id="run-py">▶ Run</button>
             </div>
-            <div class="code-window__body">
+            <div class="code-window__body" tabindex="0" aria-label="Code sample" role="group">
               <ol class="code-window__gutter" aria-hidden="true"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li><li>7</li><li>8</li></ol>
 <pre class="code" data-build="type" data-crew="cardin"><code><span class="t-k">class</span> <span class="t-c">Cardin</span>:
     school   = <span class="t-s">"UC Berkeley"</span>
@@ -326,17 +327,21 @@
 
     <span class="t-k">def</span> <span class="t-f">off_the_clock</span>(<span class="t-p">self</span>):
         <span class="t-k">return</span> [<span class="t-s">"valorant"</span>, <span class="t-s">"karate"</span>, <span class="t-s">"tennis"</span>]</code></pre>
-            </div><pre id="terminal" hidden role="status"></pre>
+            </div><div id="terminal" hidden role="status"></div>
           </div>
 
           <div class="toolbox" id="toolbox" data-fx="blur" data-select>
             <div class="toolbox__bar">
               <h3 class="toolbox__title"><svg class="icon"><use href="#i-code"/></svg>Toolbox</h3>
-              <span>Pick a key</span>
             </div>
-            <div class="key-detail" role="status" aria-atomic="true">
+            <p class="toolbox__hint">Pick a skill to load its demo in the editor above.</p>
+            <div class="key-detail">
               <img src="assets/skills/python.svg" width="40" height="40" alt="">
               <div><strong>Python</strong><p>I wrote the rules that decide when a cold email needs a follow-up.</p></div>
+            </div>
+            <div class="toolbox__status">
+              <span role="status" aria-atomic="true">Loaded: cardin.py</span>
+              <button aria-controls="skill-editor">View demo</button>
             </div>
             <dl class="toolbox__list">
               <div><dt>Languages</dt><dd><ul class="keybank">
