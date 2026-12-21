@@ -1,5 +1,6 @@
 import { music, compose } from './music.js';
 import { animator, architecture } from './playground.js';
+import { calyxLab } from './calyx-lab.js';
 import { extras, details, earn } from './details.js';
 const $ = (s) => document.querySelector(s);
 const dialog = $('#studio'),
@@ -15,6 +16,7 @@ const titles = {
   cardly: 'Cardly AI',
   mail: 'Cold Mail',
   animator: 'Animator playground',
+  calyx: 'Calyx playground',
   dev: 'Developer mode',
   badges: 'Badges',
   crew: 'Cursor crew',
@@ -171,6 +173,7 @@ details(open);
 
 const signal = new AbortController().signal;
 for (const key of ['cardly', 'mail']) architecture({ el: inlineProjects[key].section, key, earn, signal });
+calyxLab({ el: $('#calyx-lab'), signal });
 animator({ el: $('#drawing-editor'), earn, signal }).catch(() => {
   $('#drawing-editor').textContent = 'Unable to load the code examples. Refresh to try again.';
 });

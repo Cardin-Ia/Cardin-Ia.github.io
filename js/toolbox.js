@@ -340,6 +340,89 @@ def decks(limit: int = Query(1, ge=1, le=3)):
       });
     },
   },
+  'Three.js': {
+    file: 'garden.ts',
+    action: 'Grow',
+    local: true,
+    source: `// Sample a flower from a curve into a point cloud
+const points = [];
+for (let i = 0; i < count; i++) {
+  const t = Math.random() * Math.PI * 2;
+  const r = Math.abs(Math.cos(petals / 2 * t)) * Math.random();
+  points.push(r * Math.cos(t), r * Math.sin(t), r * r * 0.4);
+}
+const geometry = new THREE.BufferGeometry();
+geometry.setAttribute('position',
+  new THREE.Float32BufferAttribute(points, 3));
+scene.add(new THREE.Points(geometry, material));`,
+    setup({ choices, input, result }) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 240; canvas.height = 150;
+      canvas.className = 'demo-canvas';
+      canvas.setAttribute('aria-hidden', 'true');
+      const note = document.createElement('p');
+      result.replaceChildren(canvas, note);
+      const density = input('Points', 'range', { min: 200, max: 2400, step: 200, value: 1200 }, draw);
+      let petals = 5;
+      function draw() {
+        const g = canvas.getContext('2d');
+        if (!g) return;
+        const n = +density.value;
+        g.fillStyle = '#07090f'; g.fillRect(0, 0, canvas.width, canvas.height);
+        let seed = 7;
+        const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+        for (let i = 0; i < n; i++) {
+          const t = rand() * Math.PI * 2, r = Math.abs(Math.cos((petals / 2) * t)) * Math.sqrt(rand());
+          const x = 120 + r * Math.cos(t) * 64, y = 78 + r * Math.sin(t) * 64 * 0.62 - r * r * 12;
+          g.fillStyle = `hsla(${330 - r * 50}, 85%, ${55 + r * 20}%, ${0.35 + r * 0.6})`;
+          g.fillRect(x, y, 1.6, 1.6);
+        }
+        note.textContent = `THREE.Points · ${n.toLocaleString('en-US')} points · ${petals} petals`;
+      }
+      choices('Petals', ['5', '6', '8', '3'], (value) => { petals = +value; draw(); });
+    },
+  },
+  WebGL: {
+    file: 'glow.frag',
+    action: 'Render',
+    local: true,
+    source: `// Fragment shader: each particle glows, or turns into a letter
+uniform float uGlow;
+uniform bool uAscii;
+varying vec3 vColor;
+void main() {
+  float d = length(gl_PointCoord - 0.5);
+  float light = exp(-d * d * 18.0 / uGlow);
+  gl_FragColor = uAscii
+    ? glyph(light, vColor)          // brightness picks a character
+    : vec4(vColor * light, light);
+}`,
+    setup({ choices, input, result }) {
+      const ramp = ' .:-=+*#%@';
+      const view = document.createElement('pre');
+      view.className = 'demo-ascii';
+      view.setAttribute('aria-label', 'Rendered preview');
+      const note = document.createElement('p');
+      result.replaceChildren(view, note);
+      const glow = input('Glow', 'range', { min: 0.4, max: 2, step: 0.1, value: 1 }, draw);
+      let mode = 'Particles';
+      function draw() {
+        const k = +glow.value, rows = [];
+        for (let y = 0; y < 9; y++) {
+          let row = '';
+          for (let x = 0; x < 26; x++) {
+            const dx = (x - 12.5) / 12, dy = (y - 4) / 4.2, d = dx * dx + dy * dy;
+            const light = Math.min(1, Math.exp((-d * 3.2) / k));
+            row += mode === 'ASCII' ? ramp[Math.round(light * (ramp.length - 1))] : light > 0.66 ? '●' : light > 0.33 ? '•' : light > 0.12 ? '·' : ' ';
+          }
+          rows.push(row);
+        }
+        view.textContent = rows.join('\n');
+        note.textContent = `${mode} · uGlow = ${k.toFixed(1)}`;
+      }
+      choices('Mode', ['Particles', 'ASCII'], (value) => { mode = value; draw(); });
+    },
+  },
   SQLite: {
     file: 'inbox.sql',
     action: 'Simulate',

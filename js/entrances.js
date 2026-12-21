@@ -1258,7 +1258,76 @@
     });
   }
 
-  var KINDS = { particles: particles, smoke: smoke, mail: mail, drawn: drawn, built: built, market: market, water: water };
+  /* ---------- Calyx: a rain of characters settles into the card as ASCII, then resolves into it ---------- */
+  function ascii(o) {
+    var E = setup(o), g = E.g, d = E.dpr, rnd = rng(19);
+    var X = E.X, Y = E.Y, W = E.W, H = E.H;
+    var cw = Math.max(6 * d, Math.round(W / 86)), ch = Math.round(cw * 1.55);
+    var cols = Math.ceil(W / cw), rows = Math.ceil(H / ch);
+    var RAMP = ' .,:;-=+*#%@', RAIN = 'ｱｲｳｴｵｶｷｸｹｺ0123456789<>/\\{}[]=+*#@$%&';
+    /* what each cell becomes: a character by brightness, in the card's own colour */
+    var small = document.createElement('canvas');
+    small.width = cols; small.height = rows;
+    var sg = small.getContext('2d');
+    sg.drawImage(E.shot, 0, 0, cols, rows);
+    var px = pixels(small);
+    var cells = [], maxL = 0.05;
+    for (var q = 0; px && q < rows * cols; q++) maxL = Math.max(maxL, (px[q * 4] * 0.3 + px[q * 4 + 1] * 0.59 + px[q * 4 + 2] * 0.11) / 255);
+    for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
+      var k = (r * cols + c) * 4;
+      var col = px ? [px[k], px[k + 1], px[k + 2]] : [200, 200, 220];
+      var lum = clamp((col[0] * 0.3 + col[1] * 0.59 + col[2] * 0.11) / 255 / maxL, 0, 1);   // the card's own range
+      var lift = Math.max(col[0], col[1], col[2]) || 1, sc = clamp(240 / lift, 1, 3.2);
+      cells.push({ ch: RAMP[Math.min(RAMP.length - 1, Math.round(Math.pow(lum, 0.5) * (RAMP.length - 1)))],
+        col: [Math.min(255, col[0] * sc), Math.min(255, col[1] * sc), Math.min(255, col[2] * sc)], lum: lum });
+    }
+    /* each column has a falling head; cells above it have settled */
+    var heads = [];
+    for (var c2 = 0; c2 < cols; c2++) heads.push({ start: rnd() * 700, speed: (0.9 + rnd() * 0.9) * rows / 1100, trail: 5 + (rnd() * 9 | 0) });
+    var SETTLE = 300, RESOLVE = 2000, END = 3300;
+    var font = '600 ' + Math.round(ch * 0.82) + 'px ' + MONO;
+    return run(o, function (t) {
+      clear(E);
+      g.save();
+      g.beginPath(); g.rect(X, Y, W, H); g.clip();
+      g.fillStyle = '#04060b'; g.fillRect(X, Y, W, H);
+      g.font = font; g.textBaseline = 'top';
+      var sweep = prog(t, RESOLVE, 1000);                     // left to right, cells give way to the picture
+      for (var c = 0; c < cols; c++) {
+        var hd = heads[c], head = (t - hd.start) * hd.speed;  // in rows
+        var x = X + c * cw;
+        var gone = sweep > 0 && (c / cols) < inOutCubic(sweep) * 1.15 - 0.1;
+        for (var r = 0; r < rows; r++) {
+          var cell = cells[r * cols + c], y = Y + r * ch;
+          if (r > head) continue;                              // not reached yet
+          var since = (head - r) / hd.speed;                   // ms since the head passed this row
+          if (gone) {
+            g.globalAlpha = 1;
+            g.drawImage(E.shot, c * cw, r * ch, cw, ch, x, y, cw, ch);
+            continue;
+          }
+          if (head - r < hd.trail && since < SETTLE + 400) {   // the bright falling trail
+            var near = 1 - (head - r) / hd.trail;
+            g.globalAlpha = 0.25 + 0.75 * near;
+            g.fillStyle = near > 0.9 ? '#ffffff' : 'rgb(' + (180 + 70 * near | 0) + ',' + (220 + 30 * near | 0) + ',255)';
+            g.fillText(RAIN[(r * 7 + c * 13 + (t / 60 | 0)) % RAIN.length], x, y);
+          } else {                                             // settled into the card's ASCII
+            var a = clamp((since - SETTLE) / 500, 0, 1);
+            if (cell.ch === ' ') continue;
+            g.globalAlpha = 0.45 + 0.55 * a;
+            g.fillStyle = cell.lum < 0.08 ? 'rgb(70, 78, 102)' : rgb(cell.col);
+            g.fillText(a < 1 && ((t / 70 + r + c) | 0) % 3 === 0 ? RAIN[(r + c * 3 + (t / 50 | 0)) % RAIN.length] : cell.ch, x, y);
+          }
+        }
+      }
+      g.restore();
+      g.globalAlpha = 1;
+      fadeShot(E, prog(t, END - 260, 260));
+      return t < END;
+    });
+  }
+
+  var KINDS = { particles: particles, ascii: ascii, smoke: smoke, mail: mail, drawn: drawn, built: built, market: market, water: water };
   window.Entrances = {
     play: function (name, o) { return (KINDS[name] || particles)(o); },
     ripples: ripples,

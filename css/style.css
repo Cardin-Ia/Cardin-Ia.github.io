@@ -1562,3 +1562,16 @@ kbd {
   .cpanel, .role, .lead-card, .award, .edu, .journey, .toolbox, .code-window { break-inside: avoid; border-color: #ccc; background: #fff; }
   a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.8em; color: #555; }
 }
+
+/* Calyx demos in the Toolbox editor */
+.demo-canvas { display: block; width: 100%; max-width: 360px; height: auto; border-radius: 10px; border: 1px solid var(--line); }
+.demo-ascii { margin: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: #07090f; color: #f3a9c8; font: 500 12px/1.15 var(--f-mono); white-space: pre; overflow-x: auto; }
+
+/* Calyx playground */
+.calyx-row label { display: inline-flex; align-items: center; gap: 8px; }
+.calyx-row .seg { display: inline-flex; gap: 6px; }
+.calyx-out { position: relative; }
+.calyx-out canvas { display: block; width: 100%; aspect-ratio: 1; border-radius: 14px; background: radial-gradient(circle at 50% 45%, #1a1030, #05060b 70%); touch-action: none; cursor: grab; }
+.calyx-out canvas.is-hidden { visibility: hidden; position: absolute; }
+.calyx-ascii { margin: 0; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: #05060b; color: #f3a9c8; font: 600 clamp(6px, 1.05vw, 11px)/1.05 var(--f-mono); white-space: pre; overflow: hidden; }
+.calyx-code pre { margin: 0; white-space: pre; overflow: auto; font: 500 12.5px/1.55 var(--f-mono); color: var(--ink-2); padding: 14px; }
