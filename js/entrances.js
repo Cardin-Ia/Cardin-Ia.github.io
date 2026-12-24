@@ -6,6 +6,12 @@
      particles  Cardly       particles gather into the word "Cardly", then
                              morph into the screenshot, like a flashcard
                              turning from its term to its answer
+     smoke      Airshed      moonlit smoke rises from a valley and parts
+                             over the map
+     ascii      Calyx        characters rain down, settle into an ASCII
+                             flower and resolve into the garden
+     karaoke    Nullverse    lyrics type out as code to a waveform, then
+                             glitch into the studio
      mail       Cold Mail    envelopes fly in like new mail, land in a grid
                              and open into pieces of the screenshot
      drawn      Animator     its own code types itself out, then the picture
@@ -1327,7 +1333,105 @@
     });
   }
 
-  var KINDS = { particles: particles, ascii: ascii, smoke: smoke, mail: mail, drawn: drawn, built: built, market: market, water: water };
+  /* ---------- Nullverse: lyrics type themselves out as code to a waveform, then glitch into the studio ---------- */
+  function karaoke(o) {
+    var E = setup(o), g = E.g, d = E.dpr, rnd = rng(23);
+    var X = E.X, Y = E.Y, W = E.W, H = E.H;
+    var RED = '#ff4d5e', BLUE_ = '#8fc6ff', PINK = '#ff9db0', PALE = '#f1f3fa', DIM = '#7b8199';
+    /* the words of the studio's own demo: a public domain song from 1918 */
+    var LINES = [
+      { at: 160, dur: 480, t: [['after', BLUE_], ['.', DIM], ['youve', PINK], ['(', DIM], ['gone', PALE], [')', DIM]] },
+      { at: 760, dur: 560, t: [['if ', RED], ['(', DIM], ['andLeft', BLUE_], [') ', DIM], ['meCrying', PINK], ['()', DIM]] },
+      { at: 1430, dur: 520, t: [['return ', RED], ['noDenying', PALE], [';', DIM]] }
+    ];
+    var size = Math.round(H * 0.15), font = '600 ' + size + 'px ' + MONO, lh = size * 1.55;
+    g.font = font;
+    var cw = g.measureText('M').width;
+    LINES.forEach(function (L) { L.n = L.t.reduce(function (n, p) { return n + p[0].length; }, 0); });
+    var bars = [];
+    for (var b = 0; b < 72; b++) bars.push(0.25 + 0.75 * rnd());
+    var HIT = 2120, END = 3300, SL = 26, slices = [];
+    for (var q = 0; q < SL; q++) slices.push({ from: (rnd() < 0.5 ? -1 : 1) * (0.25 + rnd() * 0.9), at: HIT + rnd() * 320 });
+    return run(o, function (t) {
+      clear(E);
+      g.save();
+      g.beginPath(); g.rect(X, Y, W, H); g.clip();
+      g.fillStyle = '#07070c'; g.fillRect(X, Y, W, H);
+      /* which line is being typed, and how far */
+      var cur = 0;
+      for (var i = 0; i < LINES.length; i++) if (t >= LINES[i].at) cur = i;
+      var typed = LINES[cur].n * prog(t, LINES[cur].at, LINES[cur].dur);
+      var beat = Math.pow(1 - ((t % 330) / 330), 3);
+      var glow = g.createRadialGradient(X + W / 2, Y + H * 0.45, 0, X + W / 2, Y + H * 0.45, W * 0.6);
+      glow.addColorStop(0, 'rgba(255, 60, 80, ' + (0.13 + beat * 0.1) + ')'); glow.addColorStop(1, 'rgba(255, 60, 80, 0)');
+      g.fillStyle = glow; g.fillRect(X, Y, W, H);
+      /* the camera leans in and follows the word being typed */
+      var slide = cur ? 1 - outCubic(prog(t, LINES[cur].at, 260)) : 0;
+      g.save();
+      g.translate(X + W * 0.5, Y + H * 0.46);
+      g.rotate(-0.05 + Math.sin(t / 700) * 0.012);
+      g.scale(1 + beat * 0.018, 1 + beat * 0.018);
+      var follow = Math.max(0, typed * cw - W * 0.52);
+      g.translate(-W * 0.38 - follow, slide * lh);
+      g.font = font; g.textBaseline = 'middle';
+      g.fillStyle = 'rgba(255, 60, 80, 0.13)';
+      g.fillRect(-W, -size * 0.72 - slide * lh, W * 4, size * 1.44);
+      for (var li = 0; li <= cur; li++) {
+        var L = LINES[li], left = li === cur ? Math.floor(typed) : L.n, x = 0, y = (li - cur) * lh;
+        g.globalAlpha = li === cur ? 1 : 0.28;
+        for (var k = 0; k < L.t.length && left > 0; k++) {
+          var part = L.t[k][0].slice(0, left);
+          left -= part.length;
+          g.fillStyle = L.t[k][1];
+          g.fillText(part, x, y);
+          x += part.length * cw;
+        }
+        if (li === cur) {
+          g.fillStyle = RED;
+          g.shadowColor = RED; g.shadowBlur = 22 * d;
+          g.fillRect(x + cw * 0.12, y - size * 0.52, cw * 0.55, size * 1.02);
+          g.shadowBlur = 0;
+        }
+      }
+      g.restore();
+      /* the song underneath */
+      g.globalAlpha = 1;
+      var bw = W * 0.8 / bars.length, done = prog(t, 0, HIT);
+      for (var w = 0; w < bars.length; w++) {
+        var on = w / bars.length < done, near = Math.max(0, 1 - Math.abs(w / bars.length - done) * 14);
+        var bh = H * 0.055 * bars[w] * (0.7 + near * (0.8 + beat));
+        g.fillStyle = on ? RED : 'rgba(255, 255, 255, 0.2)';
+        g.fillRect(X + W * 0.1 + w * bw, Y + H * 0.88 - bh / 2, bw * 0.55, bh);
+      }
+      /* the last beat tears the scene into the picture, slice by slice */
+      if (t > HIT) {
+        var sh = H / SL;
+        for (var z = 0; z < SL; z++) {
+          var e = outCubic(prog(t, slices[z].at, 520));
+          if (e <= 0) continue;
+          var off = slices[z].from * W * (1 - e), sy = Math.round(z * sh), hh = Math.ceil(sh) + 1;
+          var split = (1 - e) * 26 * d;
+          g.globalAlpha = 1;
+          g.drawImage(E.shot, 0, sy, W, hh, X + off, Y + sy, W, hh);
+          if (split > 0.6) {                                // a colour ghost on either side while it lands
+            g.globalCompositeOperation = 'lighter';
+            g.globalAlpha = 0.35 * (1 - e) + 0.08;
+            g.fillStyle = '#ff2b4d'; g.fillRect(X + off - split, Y + sy, split, hh);
+            g.fillStyle = '#25d6ff'; g.fillRect(X + off + W, Y + sy, split, hh);
+            g.globalCompositeOperation = 'source-over';
+          }
+        }
+        var flash = 1 - prog(t, HIT, 240);
+        if (flash > 0) { g.globalAlpha = flash * 0.22; g.fillStyle = '#ffd9de'; g.fillRect(X, Y, W, H); }
+      }
+      g.restore();
+      g.globalAlpha = 1;
+      fadeShot(E, prog(t, END - 300, 300));
+      return t < END;
+    });
+  }
+
+  var KINDS = { particles: particles, ascii: ascii, karaoke: karaoke, smoke: smoke, mail: mail, drawn: drawn, built: built, market: market, water: water };
   window.Entrances = {
     play: function (name, o) { return (KINDS[name] || particles)(o); },
     ripples: ripples,

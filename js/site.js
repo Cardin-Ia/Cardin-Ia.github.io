@@ -380,6 +380,8 @@
       { g: 'Resume', i: 'i-download', t: 'Download my resume', k: 'cv pdf save', run: downloadResume },
       { g: 'Projects', i: 'i-arrow-up-right', t: 'Cardly', h: 'cardly.study', k: 'ap flashcards study', run: openUrl('https://cardly.study') },
       { g: 'Projects', i: 'i-arrow-up-right', t: 'Airshed', h: 'airshed.pages.dev', k: 'air quality map california fresno smoke aqi', run: openUrl('https://airshed.pages.dev') },
+      { g: 'Projects', i: 'i-arrow-up-right', t: 'Calyx', h: 'digital herbarium', k: 'flowers particles ascii three webgl bouquet letter', run: openUrl('https://cardin-ia.github.io/calyx/') },
+      { g: 'Projects', i: 'i-arrow-up-right', t: 'Nullverse', h: 'lyric studio', k: 'lyrics video karaoke music code song', run: openUrl('https://cardin-ia.github.io/nullverse/') },
       { g: 'Projects', i: 'i-arrow-up-right', t: 'Cold Mail web app', h: 'sign in with Google', k: 'email tracker gmail use', run: openUrl('https://cold-email-tracker-wl5j.onrender.com/my/') },
       { g: 'Projects', i: 'i-arrow-up-right', t: 'Cold Mail demo', h: 'fake data', k: 'email tracker fastapi gmail', run: openUrl('https://cold-email-tracker-wl5j.onrender.com') },
       { g: 'Projects', i: 'i-arrow-up-right', t: 'Animator', h: 'github.io', k: 'language interpreter animation', run: openUrl('https://cardin-ia.github.io/animator/') },

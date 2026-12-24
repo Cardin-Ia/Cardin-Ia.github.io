@@ -423,6 +423,148 @@ void main() {
       choices('Mode', ['Particles', 'ASCII'], (value) => { mode = value; draw(); });
     },
   },
+  Canvas: {
+    file: 'scene.js',
+    action: 'Play',
+    local: true,
+    source: `// One draw(t): playback passes the song's time,
+// export passes frame / fps. Same picture either way.
+function draw(ctx, t) {
+  const typed = Math.floor(line.length * t / line.duration);
+  ctx.fillStyle = "#07070c";
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillText(line.slice(0, typed), x, y);
+  ctx.fillRect(x + typed * cell, y, cursor, size);
+}
+draw(ctx, audio.currentTime);   // preview
+draw(ctx, frame / 30);          // export`,
+    setup({ input, primary, result, signal }) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 360; canvas.height = 120;
+      canvas.className = 'demo-canvas';
+      canvas.setAttribute('aria-hidden', 'true');
+      const note = document.createElement('p');
+      result.replaceChildren(canvas, note);
+      const line = 'after.youve(gone)', length = 2;
+      const time = input('Time', 'range', { min: 0, max: length, step: 0.01, value: 1.2 }, () => { stop(); draw(); });
+      let raf = 0;
+      const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+      function draw() {
+        const g = canvas.getContext('2d');
+        const t = +time.value, typed = Math.floor((line.length * t) / length);
+        note.textContent = `t = ${t.toFixed(2)} s · frame ${Math.round(t * 30)} at 30 fps`;
+        if (!g) return;
+        g.fillStyle = '#07070c'; g.fillRect(0, 0, 360, 120);
+        g.font = '600 26px ui-monospace, monospace'; g.textBaseline = 'middle';
+        const cell = g.measureText('M').width, x = 26;
+        g.fillStyle = '#ffb3c0'; g.fillText(line.slice(0, typed), x, 60);
+        g.fillStyle = '#ff4d5e'; g.fillRect(x + typed * cell + 3, 45, 9, 30);
+      }
+      primary('Play the line', () => {
+        stop();
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) { time.value = length; draw(); return; }
+        const t0 = performance.now();
+        const step = (now) => { time.value = Math.min(length, (now - t0) / 1000); draw(); raf = +time.value < length ? requestAnimationFrame(step) : 0; };
+        raf = requestAnimationFrame(step);
+      });
+      signal.addEventListener('abort', stop);
+      draw();
+    },
+  },
+  'Web Audio API': {
+    file: 'synth.js',
+    action: '♪ Play',
+    local: true,
+    source: `const audio = new AudioContext();
+function note(frequency, when) {
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = shape;
+  osc.frequency.value = frequency;
+  gain.gain.setValueAtTime(0.12, when);
+  gain.gain.exponentialRampToValueAtTime(0.001, when + 0.5);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(when);
+  osc.stop(when + 0.5);
+}
+scale.forEach((f, i) => note(f, audio.currentTime + i * 0.18));`,
+    setup({ select, button, show, primary, signal }) {
+      const shape = select('Wave', ['sine', 'triangle', 'square', 'sawtooth'], update);
+      const scale = [261.63, 329.63, 392, 493.88, 587.33];
+      let audio;
+      function update() { show(`${shape.value} wave · 5 notes · C E G B D\nPress Play to hear it.`); }
+      function play() {
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        if (!Audio) { show('This browser has no Web Audio.'); return; }
+        audio ||= new Audio();
+        audio.resume();
+        const quiet = { sine: 0.14, triangle: 0.14, square: 0.05, sawtooth: 0.05 }[shape.value];
+        scale.forEach((f, i) => {
+          const osc = audio.createOscillator(), gain = audio.createGain(), when = audio.currentTime + 0.03 + i * 0.18;
+          osc.type = shape.value; osc.frequency.value = f;
+          gain.gain.setValueAtTime(quiet, when);
+          gain.gain.exponentialRampToValueAtTime(0.001, when + 0.5);
+          osc.connect(gain).connect(audio.destination);
+          osc.start(when); osc.stop(when + 0.5);
+        });
+        show(`♪ ${shape.value} wave\n${scale.map((f) => Math.round(f) + ' Hz').join(' → ')}`);
+      }
+      button('Play notes', play);
+      primary('Play notes', play);
+      signal.addEventListener('abort', () => audio?.close());
+      update();
+    },
+  },
+  IndexedDB: {
+    file: 'album.js',
+    action: 'Save',
+    source: `const db = await open("nullverse", 1);
+function save(project) {
+  const store = db.transaction("projects", "readwrite")
+    .objectStore("projects");
+  store.put({ ...project, saved: Date.now() });
+}
+function list() {
+  return db.transaction("projects")
+    .objectStore("projects").getAll();
+}
+// Saved in this browser: a reload keeps everything.`,
+    setup({ button, show, primary }) {
+      const names = ['After You’ve Gone', 'Demo two', 'Demo three'], disk = [];
+      let memory = [];
+      const text = (head) => show(`${head}\nprojects: ${memory.length ? memory.join(', ') : '(empty)'}`);
+      const add = () => {
+        const next = names.find((n) => !disk.includes(n));
+        if (!next) return text('All three are saved');
+        disk.push(next); memory = [...disk];
+        text(`put("${next}") ✓`);
+      };
+      button('Save project', add);
+      button('Reload page', () => { memory = []; memory = [...disk]; text('Reloaded · getAll() read them back'); });
+      button('Clear site data', () => { disk.length = 0; memory = []; text('Cleared · saved projects are gone'); });
+      primary('Save a project', add);
+      text('Ready');
+    },
+  },
+  Vite: {
+    file: 'vite.config.js',
+    action: 'Build',
+    source: `import { defineConfig } from "vite";
+
+export default defineConfig({
+  // The site lives in a folder: cardin-ia.github.io/nullverse/
+  base: "./",
+});`,
+    setup({ choices, show }) {
+      choices('Base', ['./', '/'], (base) => {
+        const ok = base === './';
+        show(
+          `vite build --base=${base}\n<script src="${base}assets/index.js">\n→ cardin-ia.github.io${ok ? '/nullverse' : ''}/assets/index.js\n` +
+            (ok ? '✓ found next to the page' : '✗ 404: that looks at the wrong folder'),
+        );
+      });
+    },
+  },
   SQLite: {
     file: 'inbox.sql',
     action: 'Simulate',
