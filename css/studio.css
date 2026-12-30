@@ -1663,7 +1663,7 @@ html:has(#studio[open]) {
     color: var(--gold-2);
   }
 }
-@media (max-width: 900px) {
+@media (max-width: 1080px) {
   .carousel__bar {
     row-gap: 12px;
     padding-bottom: 10px;
@@ -1672,7 +1672,7 @@ html:has(#studio[open]) {
     order: 1;
     flex: 0 0 100%;
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 2px 8px;
   }
   .carousel__pips .pip {
@@ -1699,7 +1699,7 @@ html:has(#studio[open]) {
 }
 @media (max-width: 610px) {
   .carousel__pips {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 2px 12px;
   }
   .carousel__hint {
@@ -2319,3 +2319,24 @@ html:has(#studio[open]) {
 @container (max-width: 310px) {
   #skill-editor:has(.demo-controls) .dots { display: none; }
 }
+
+.buddy-preview {
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  margin-top: 8px;
+  padding: 8px 0;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at bottom, #196166, #091929);
+}
+.buddy-preview > * { grid-area: 1 / 1; }
+.buddy-preview img { width: 56px; margin-left: 112px; }
+.buddy-preview span {
+  padding: 15px;
+  color: var(--ink);
+  border: 1px solid #ffffff32;
+  border-radius: 8px;
+  background: #131f30;
+  box-shadow: 0 4px 16px #0006;
+}
+.buddy-preview.pinned img { z-index: 1; }

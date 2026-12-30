@@ -13,7 +13,7 @@ const badges = {
   ace: ['Ⅴ', 'Ace', 'Follow the five signals'],
   python: ['λ', 'After class', 'Run cardin.py'],
   retro: ['▦', '8-bit', 'Enter the Konami code'],
-  tour: ['✧', 'Full tour', 'Visit all six project slides'],
+  tour: ['✧', 'Full tour', 'Visit every project slide'],
 };
 let found = new Set();
 try {
@@ -136,7 +136,7 @@ function pythonRunner() {
         'cardin',
         false,
         source +
-          '\nme = Cardin()\nprint(me.school, "·", me.major)\nprint("After hours →", ", ".join(me.off_the_clock()))',
+          '\nme = Cardin()\nprint(me.school, "·", me.major)\nprint("Building →", ", ".join(me.building))\nprint("After hours →", ", ".join(me.off_the_clock()))',
         false,
       );
       for (const ch of out) {

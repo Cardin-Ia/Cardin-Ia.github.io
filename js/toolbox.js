@@ -98,6 +98,59 @@ const threads = [
 
 export const demos = {
   Python: { file: 'cardin.py', action: '▶ Run' },
+  Electron: {
+    file: 'buddy.cjs',
+    action: 'Toggle',
+    source: `const { BrowserWindow } = require('electron');
+const buddy = new BrowserWindow({
+  transparent: true, frame: false
+});
+buddy.loadFile('wick.html');
+
+function pin(onTop) {
+  buddy.setAlwaysOnTop(onTop);
+}`,
+    setup({ result, choices }) {
+      const desk = node('div', null, 'buddy-preview');
+      const wick = node('img');
+      wick.src = 'assets/skills/wick.webp';
+      wick.alt = 'Wick';
+      desk.append(wick, node('span', '▣  Focus timer   25:00'));
+      choices('Window', ['Always on top', 'Behind timer'], (_, i) => {
+        desk.classList.toggle('pinned', i === 0);
+        result.replaceChildren(`pin(${i === 0})`, desk);
+      });
+    },
+  },
+  Playwright: {
+    file: 'signal.spec.ts',
+    action: 'Test',
+    source: `import { test, expect } from '@playwright/test';
+
+test('signal arrives', async ({ page }) => {
+  await page.keyboard.press('Control+k');
+  await page.locator('.palette input')
+    .fill('send a test signal');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(
+    'Ship on the horizon'
+  ).first()).toBeVisible();
+});`,
+    setup({ select, button, primary, show }) {
+      const delivery = select('Signal', ['Delivered', 'Blocked'], reset);
+      function reset() {
+        show('Ready to test delivery.');
+      }
+      function test() {
+        show(delivery.selectedIndex === 0
+          ? '✓ 1 passed · “Ship on the horizon” is visible.'
+          : '✗ 1 failed · Timed out waiting for “Ship on the horizon”.');
+      }
+      button('Run test', test);
+      primary('Run test', test);
+      reset();
+    },
+  },
   JavaScript: {
     file: 'cardly.js',
     action: 'Preview',

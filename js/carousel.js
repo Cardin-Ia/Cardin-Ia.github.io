@@ -557,6 +557,20 @@
     }, { threshold: [0, 0.3, 0.6] }).observe(ring);
   } else { inView = true; enter(index); }
 
+  // A shared project link opens its window before the first entrance runs.
+  var project = new URLSearchParams(location.search).get('project');
+  var linked = panels.findIndex(function (panel) {
+    return project ? panel.id === 'project-' + project : location.hash === '#' + panel.id;
+  });
+  if (linked > 0) {
+    data[0].el.classList.remove('is-waiting');
+    pos = target = linked;
+    setIndex(linked, 'link');
+  }
+  if (linked >= 0 && location.hash === '#' + panels[linked].id) {
+    var story = $('details.case', panels[linked]);
+    if (story) story.open = true;
+  }
   window.addEventListener('resize', function () { layout(); });
   layout();
 

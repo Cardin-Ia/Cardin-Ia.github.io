@@ -6,6 +6,7 @@
      particles  Cardly       particles gather into the word "Cardly", then
                              morph into the screenshot, like a flashcard
                              turning from its term to its answer
+     beacon     Pharos      a lighthouse beam sweeps across the harbor
      smoke      Airshed      moonlit smoke rises from a valley and parts
                              over the map
      ascii      Calyx        characters rain down, settle into an ASCII
@@ -1431,7 +1432,43 @@
     });
   }
 
-  var KINDS = { particles: particles, ascii: ascii, karaoke: karaoke, smoke: smoke, mail: mail, drawn: drawn, built: built, market: market, water: water };
+  function beacon(o) {
+    var e = setup(o), g = e.g;
+    return run(o, function (ms) {
+      var t = prog(ms, 0, 900), w = e.W, h = e.H;
+      var x = lerp(-0.45, 1.35, t) * w;
+      g.clearRect(0, 0, e.CW, e.CH);
+      g.save();
+      g.translate(e.X, e.Y);
+      g.beginPath();
+      g.rect(0, 0, w, h);
+      g.clip();
+      g.fillStyle = '#061329';
+      g.fillRect(0, 0, w, h);
+      g.save();
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(x, 0);
+      g.lineTo(x - 0.28 * h, h);
+      g.lineTo(0, h);
+      g.clip();
+      g.drawImage(e.shot, 0, 0, w, h);
+      g.restore();
+      g.transform(1, 0, -0.28, 1, 0, 0);
+      var light = g.createLinearGradient(x - w * 0.31, 0, x + w * 0.31, 0);
+      light.addColorStop(0, 'transparent');
+      light.addColorStop(0.48, '#ffca6840');
+      light.addColorStop(0.5, '#fff1c1');
+      light.addColorStop(0.52, '#ffca6890');
+      light.addColorStop(1, 'transparent');
+      g.fillStyle = light;
+      g.fillRect(0, 0, w * 1.3, h);
+      g.restore();
+      return t < 1;
+    });
+  }
+
+  var KINDS = { beacon: beacon, particles: particles, ascii: ascii, karaoke: karaoke, smoke: smoke, mail: mail, drawn: drawn, built: built, market: market, water: water };
   window.Entrances = {
     play: function (name, o) { return (KINDS[name] || particles)(o); },
     ripples: ripples,

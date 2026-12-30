@@ -379,6 +379,7 @@
       { g: 'Resume', i: 'i-file', t: 'Open my resume', h: 'PDF', k: 'cv', run: openUrl(RESUME) },
       { g: 'Resume', i: 'i-download', t: 'Download my resume', k: 'cv pdf save', run: downloadResume },
       { g: 'Projects', i: 'i-arrow-up-right', t: 'Cardly', h: 'cardly.study', k: 'ap flashcards study', run: openUrl('https://cardly.study') },
+      { g: 'Projects', i: 'i-arrow-up-right', t: 'Pharos', h: 'dashboard + buddies', k: 'widgets desktop notifications lighthouse electron playwright', run: openUrl('https://cardin-ia.github.io/pharos/') },
       { g: 'Projects', i: 'i-arrow-up-right', t: 'Airshed', h: 'airshed.pages.dev', k: 'air quality map california fresno smoke aqi', run: openUrl('https://airshed.pages.dev') },
       { g: 'Projects', i: 'i-arrow-up-right', t: 'Calyx', h: 'digital herbarium', k: 'flowers particles ascii three webgl bouquet letter', run: openUrl('https://cardin-ia.github.io/calyx/') },
       { g: 'Projects', i: 'i-arrow-up-right', t: 'Nullverse', h: 'lyric studio', k: 'lyrics video karaoke music code song', run: openUrl('https://cardin-ia.github.io/nullverse/') },
